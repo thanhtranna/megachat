@@ -76,7 +76,6 @@ megachat/
 ├── rust-services/
 │   ├── presence/           # Rust CRDT presence (DashMap)
 │   └── push/               # Rust Tokio push fan-out
-├── proto/                  # Protobuf definitions (ChatService, PresenceService)
 ├── deployments/
 │   ├── docker/             # Dockerfiles + Compose files
 │   └── k8s/                # Kubernetes manifests (base + overlays)
@@ -129,12 +128,14 @@ OTEL_ENDPOINT=localhost:4317
 
 ---
 
-## Protobuf API Surface
+## Domain Model
 
-Defined in `proto/megachat.proto`:
+The wire format is JSON over WebSocket (client↔gateway) and NATS (inter-service);
+the HTTP contract is specified in [`docs/api/openapi.json`](api/openapi.json) and the
+WebSocket protocol in [`docs/api/WEBSOCKET.md`](api/WEBSOCKET.md). Core concepts:
 
-- **`ChatService`** — `SendMessage`, `GetHistory` (cursor-based), `CreateRoom`, `JoinRoom`, `LeaveRoom`
-- **`PresenceService`** — `UpdatePresence`, `GetPresence`, `GetBulkPresence`
+- Chat operations: send message, get history (cursor-based), create/join/leave room
+- Presence operations: update presence, get presence, bulk presence
 - Room types: `DIRECT` (1:1), `GROUP` (≤ 256 members), `CHANNEL` (unlimited, fan-out optimized)
 - Presence statuses: `OFFLINE`, `ONLINE`, `AWAY`, `DND`, `TYPING`
 - Delivery priorities: `NORMAL`, `HIGH` (@mentions / DMs), `URGENT` (system alerts)

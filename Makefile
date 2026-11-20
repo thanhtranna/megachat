@@ -1,4 +1,4 @@
-.PHONY: all build-all build-go build-rust test test-integration bench bench-service lint tidy run-local dev-up dev-down dev-logs deploy-staging deploy-production load-test load-test-full migrate proto clean help
+.PHONY: all build-all build-go build-rust test test-integration bench bench-service lint tidy run-local dev-up dev-down dev-logs deploy-staging deploy-production load-test load-test-full migrate clean help
 
 help: ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -123,13 +123,6 @@ deploy-production: ## Deploy to Kubernetes production (prompts for confirmation)
 	if [ "$$confirm" = "y" ]; then \
 		kubectl apply -k deployments/k8s/overlays/production; \
 	fi
-
-# === Proto ===
-
-proto: ## Regenerate protobuf Go code from proto/megachat.proto
-	protoc --go_out=. --go_opt=paths=source_relative \
-		--go-grpc_out=. --go-grpc_opt=paths=source_relative \
-		proto/megachat.proto
 
 # === Cleanup ===
 

@@ -440,7 +440,6 @@ make lint               # Run golangci-lint + cargo clippy
 make load-test          # Quick k6 load test
 make load-test-full     # Full-scale k6 load test
 make migrate            # Run ScyllaDB migrations
-make proto              # Regenerate protobuf Go code
 make dev-up             # Start full stack via Docker Compose (all services containerized)
 make dev-down           # Stop full stack and remove volumes
 make deploy-staging     # Deploy to K8s staging
@@ -463,7 +462,7 @@ megachat/
 │   │   ├── middleware/           # Rate limiter
 │   │   └── ws/                   # Sharded connection hub (100K+ conns)
 │   ├── chat/
-│   │   ├── handler/              # Chat HTTP/gRPC handlers
+│   │   ├── handler/              # Chat HTTP handlers
 │   │   ├── service/              # Business logic, message processing
 │   │   └── repository/           # ScyllaDB persistence + Redis cache
 │   ├── presence/
@@ -483,7 +482,6 @@ megachat/
 ├── rust-services/                # High-performance Rust services
 │   ├── presence/                 # CRDT presence engine (DashMap)
 │   └── push/                     # Fan-out push engine (Tokio workers)
-├── proto/                        # Protobuf service definitions
 ├── deployments/
 │   ├── docker/                   # Dockerfiles + Compose files
 │   ├── k8s/                      # Kubernetes manifests (Kustomize)
