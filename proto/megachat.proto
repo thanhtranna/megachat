@@ -1,0 +1,179 @@
+syntax = "proto3";
+
+package megachat;
+
+option go_package = "github.com/megachat/megachat/proto";
+
+// Compatibility: preserve field numbers, enum values, and RPC names.
+// Reserve removed field numbers and names before introducing replacements.
+
+// === Chat and rooms ===
+
+// Manages chat messages, history, and room membership.
+service ChatService {
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse);
+  rpc CreateRoom(CreateRoomRequest) returns (CreateRoomResponse);
+  rpc JoinRoom(JoinRoomRequest) returns (JoinRoomResponse);
+  rpc LeaveRoom(LeaveRoomRequest) returns (LeaveRoomResponse);
+}
+
+// A message sent to a room.
+message ChatMessage {
+  string id = 1;              // ULID — time-ordered, globally unique
+  string room_id = 2;         // Room/channel this message belongs to
+  string sender_id = 3;       // User who sent the message
+  MessageType type = 4;
+  string content = 5;         // Text content or media URL
+  int64 timestamp_ms = 6;     // Unix timestamp in milliseconds
+  repeated string mentions = 7;
+  string reply_to = 8;        // Parent message ID; empty when this is not a reply
+  map<string, string> metadata = 9;
+}
+
+// Content type. TEXT is the default for omitted values.
+enum MessageType {
+  TEXT = 0;
+  IMAGE = 1;
+  VIDEO = 2;
+  FILE = 3;
+  SYSTEM = 4;
+  REACTION = 5;
+}
+
+// A direct conversation, group, or channel.
+message Room {
+  string id = 1;
+  string name = 2;
+  RoomType type = 3;
+  repeated string member_ids = 4;
+  string created_by = 5;
+  int64 created_at = 6;  // Unix timestamp in milliseconds
+  map<string, string> settings = 7;
+}
+
+// Room kind. DIRECT is the default for omitted values.
+enum RoomType {
+  DIRECT = 0;       // 1:1 chat
+  GROUP = 1;        // Small group (≤256 members)
+  CHANNEL = 2;      // Large channel (unlimited, fan-out optimized)
+}
+
+message SendMessageRequest {
+  ChatMessage message = 1;
+}
+
+message SendMessageResponse {
+  string message_id = 1;
+  int64 timestamp_ms = 2;
+  bool success = 3;
+}
+
+message GetHistoryRequest {
+  string room_id = 1;
+  string before_id = 2;   // Pagination cursor; empty for the first page
+  int32 limit = 3;        // Max 100
+}
+
+message GetHistoryResponse {
+  repeated ChatMessage messages = 1;
+  bool has_more = 2;
+  string next_cursor = 3; // Cursor for the next history request
+}
+
+message CreateRoomRequest {
+  string name = 1;
+  RoomType type = 2;
+  repeated string member_ids = 3;
+  string created_by = 4;
+}
+
+message CreateRoomResponse {
+  Room room = 1;
+}
+
+message JoinRoomRequest {
+  string room_id = 1;
+  string user_id = 2;
+}
+
+message JoinRoomResponse {
+  bool success = 1;
+  Room room = 2;
+}
+
+message LeaveRoomRequest {
+  string room_id = 1;
+  string user_id = 2;
+}
+
+message LeaveRoomResponse {
+  bool success = 1;
+}
+
+
+// === Presence ===
+
+// Updates and queries user presence.
+service PresenceService {
+  rpc UpdatePresence(UpdatePresenceRequest) returns (PresenceResponse);
+  rpc GetPresence(GetPresenceRequest) returns (GetPresenceResponse);
+  rpc GetBulkPresence(GetBulkPresenceRequest) returns (GetBulkPresenceResponse);
+}
+
+// User availability. OFFLINE is the default for omitted values.
+enum PresenceStatus {
+  OFFLINE = 0;
+  ONLINE = 1;
+  AWAY = 2;
+  DND = 3;        // Do not disturb
+  TYPING = 4;
+}
+
+// A presence update, also returned by presence queries.
+message UpdatePresenceRequest {
+  string user_id = 1;
+  PresenceStatus status = 2;
+  int64 timestamp_ms = 3;
+  string device_id = 4;
+}
+
+// Acknowledges a presence update.
+message PresenceResponse {
+  bool success = 1;
+}
+
+message GetPresenceRequest {
+  string user_id = 1;
+}
+
+message GetPresenceResponse {
+  UpdatePresenceRequest presence = 1;
+}
+
+message GetBulkPresenceRequest {
+  repeated string user_ids = 1;
+}
+
+message GetBulkPresenceResponse {
+  repeated UpdatePresenceRequest presences = 1;
+}
+
+
+// === Push delivery ===
+
+// A chat message and its delivery recipients.
+message PushEnvelope {
+  string message_id = 1;
+  string room_id = 2;
+  repeated string recipient_ids = 3;
+  ChatMessage message = 4;
+  DeliveryPriority priority = 5;
+}
+
+// Delivery urgency. NORMAL is the default for omitted values.
+enum DeliveryPriority {
+  NORMAL = 0;
+  HIGH = 1;       // @mentions, DMs
+  URGENT = 2;     // System alerts
+}
