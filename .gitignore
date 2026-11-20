@@ -1,0 +1,85 @@
+# Binaries
+bin/
+dist/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Built service binaries at repo root
+/gateway
+/chat-service
+/presence-service
+/push-service
+/wsbench
+
+# Runtime artifacts
+.pids/
+
+# Go
+vendor/
+*.test
+*.out
+*.coverprofile
+coverage.html
+
+# Profiling (go tool pprof)
+*.prof
+*.pprof
+pprof/
+cpu.out
+mem.out
+
+# Benchmark comparison files
+*.bench
+old.txt
+new.txt
+
+# Rust
+rust-services/*/target/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*.DS_Store
+Thumbs.db
+
+# macOS
+.DS_Store
+__MACOSX/
+
+# OS
+nohup.out
+tmp/
+
+# Docker
+.docker/
+
+# K8s / TLS
+kubeconfig
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Secrets / env
+.env
+.env.*
+!.env.example
+
+# Test / load results
+tests/load/results/
+tests/load/results.json
+k6-summary.html
+
+# Logs
+*.log
+logs/
+
+# Local data volumes (MinIO, ScyllaDB, Redis)
+minio-data/
+scylla-data/
+redis-data/

@@ -1,0 +1,156 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository }}
+
+jobs:
+  # === Go Services ===
+  go-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+      - name: Lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.4.0
+      - name: Test
+        run: go test ./... -race -cover -coverprofile=coverage.out -timeout 60s
+      - name: Bounded fuzz campaigns
+        run: make fuzz
+      - name: Upload coverage
+        uses: codecov/codecov-action@v5
+        with:
+          files: coverage.out
+
+  # === Rust Services ===
+  rust-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [presence, push]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-services/${{ matrix.service }}
+      - name: Clippy
+        working-directory: rust-services/${{ matrix.service }}
+        run: cargo clippy -- -D warnings
+      - name: Test
+        working-directory: rust-services/${{ matrix.service }}
+        run: cargo test
+
+  integration-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: make integration-up
+      - run: make test-chaos
+      - name: Dependency logs on failure
+        if: failure()
+        run: docker compose -p megachat-integration -f tests/integration/compose.yml logs --tail=100
+      - name: Cleanup
+        if: always()
+        run: make integration-down
+
+  # === Build & Push Images ===
+  build-images:
+    needs: [go-test, rust-test, integration-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - service: gateway
+            dockerfile: deployments/docker/Dockerfile
+            build-arg: SERVICE=gateway
+          - service: chat-service
+            dockerfile: deployments/docker/Dockerfile
+            build-arg: SERVICE=chat-service
+          - service: presence-service
+            dockerfile: deployments/docker/Dockerfile
+            build-arg: SERVICE=presence-service
+          - service: push-service
+            dockerfile: deployments/docker/Dockerfile
+            build-arg: SERVICE=push-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          build-args: ${{ matrix.build-arg }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # === Deploy to Staging ===
+  deploy-staging:
+    needs: build-images
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v3
+      - name: Configure kubectl
+        run: |
+          echo "${{ secrets.KUBE_CONFIG_STAGING }}" | base64 -d > kubeconfig
+          echo "KUBECONFIG=$GITHUB_WORKSPACE/kubeconfig" >> "$GITHUB_ENV"
+      - name: Deploy
+        run: |
+          cd deployments/k8s/overlays/staging
+          kustomize edit set image \
+            megachat/gateway=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/gateway:${{ github.sha }} \
+            megachat/chat-service=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/chat-service:${{ github.sha }} \
+            megachat/presence-service=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/presence-service:${{ github.sha }} \
+            megachat/push-service=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/push-service:${{ github.sha }}
+          kubectl apply -k .
+      - name: Verify rollout
+        run: |
+          kubectl -n megachat rollout status deployment/gateway --timeout=300s
+          kubectl -n megachat rollout status deployment/chat-service --timeout=300s
+
+  # === Load Test on Staging ===
+  load-test:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/k6-action@v0.3.1
+        with:
+          filename: tests/load/chat_load_test.js
+          flags: --vus 100 --duration 2m
+        env:
+          BASE_URL: ${{ secrets.STAGING_WS_URL }}
+          JWT_TOKEN: ${{ secrets.STAGING_LOAD_TEST_TOKEN }}
+          ROOM_IDS: ${{ secrets.STAGING_LOAD_TEST_ROOM_IDS }}
