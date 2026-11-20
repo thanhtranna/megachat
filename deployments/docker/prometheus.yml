@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: "gateway"
+    static_configs:
+      - targets: ["gateway:9091"]
+
+  - job_name: "chat-service"
+    static_configs:
+      - targets: ["chat-service:8081"]
+
+  - job_name: "presence-service"
+    static_configs:
+      - targets: ["presence-service:8082"]
+
+  - job_name: "push-service"
+    static_configs:
+      - targets: ["push-service:8083"]
+
+  - job_name: "nats"
+    static_configs:
+      - targets: ["nats:8222"]
+    metrics_path: /metrics
+
+  - job_name: "scylladb"
+    static_configs:
+      - targets: ["scylladb:9180"]

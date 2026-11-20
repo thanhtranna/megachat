@@ -1,0 +1,51 @@
+groups:
+  - name: message-recovery
+    rules:
+      - alert: MegaChatDeadLetters
+        expr: increase(megachat_dead_letters_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Messages archived by {{ $labels.consumer }}"
+          description: "Inspect DEAD_LETTERS and follow docs/OPERATIONS.md before replay."
+      - alert: MegaChatArchiveUnavailable
+        expr: increase(megachat_dead_letter_errors_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Failed to archive exhausted messages"
+          description: "Check NATS availability and disk capacity; messages remain unacknowledged."
+  - name: reliability-slos
+    rules:
+      - record: megachat:persistence_error_ratio:5m
+        expr: sum(rate(megachat_persistence_attempts_total{outcome="error"}[5m])) / clamp_min(sum(rate(megachat_persistence_attempts_total[5m])), 0.001)
+      - record: megachat:persistence_within_1s:5m
+        expr: sum(rate(megachat_acceptance_to_persistence_seconds_bucket{le="1"}[5m])) / clamp_min(sum(rate(megachat_acceptance_to_persistence_seconds_count[5m])), 0.001)
+      - record: megachat:sync_success_ratio:5m
+        expr: sum(rate(megachat_sync_requests_total{outcome="success"}[5m])) / clamp_min(sum(rate(megachat_sync_requests_total{outcome=~"success|error"}[5m])), 0.001)
+      - alert: MegaChatPersistenceErrorBudgetBurn
+        expr: megachat:persistence_error_ratio:5m > 0.01 and sum(rate(megachat_persistence_attempts_total[5m])) > 0.1
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Persistence errors exceed 1% for five minutes"
+      - alert: MegaChatPersistenceLatency
+        expr: megachat:persistence_within_1s:5m < 0.99 and sum(rate(megachat_acceptance_to_persistence_seconds_count[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Fewer than 99% of observed commits complete within one second"
+      - alert: MegaChatConsumerBacklog
+        expr: megachat_consumer_backlog > 8000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Consumer backlog approaching admission limit"
+      - alert: MegaChatSyncAvailability
+        expr: megachat:sync_success_ratio:5m < 0.999 and sum(rate(megachat_sync_requests_total[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Commit-cursor synchronization availability below 99.9%"

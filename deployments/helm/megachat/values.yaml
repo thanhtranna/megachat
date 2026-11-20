@@ -1,0 +1,255 @@
+# Default values for the megachat Helm chart.
+# Override per-environment with -f values-staging.yaml or --set key=value.
+
+global:
+  imageRegistry: ""        # e.g. 123456789.dkr.ecr.us-east-1.amazonaws.com
+  imagePullSecrets: []
+  environment: production
+  logLevel: info
+
+# ── Shared infrastructure endpoints ────────────────────────────────────────────
+# Infrastructure (NATS, Redis, ScyllaDB) is managed outside this chart
+# (e.g. bitnami/nats, bitnami/redis, or cloud-managed services).
+config:
+  natsURLs: "nats://nats:4222"
+  redisAddrs: "redis-master:6379"
+  scyllaHosts: "scylladb:9042"
+  scyllaKeyspace: megachat
+  otelEndpoint: "otel-collector.monitoring:4317"
+  otelSampleRate: "0.01"
+
+# ── Secrets ─────────────────────────────────────────────────────────────────────
+# Set these via --set or a sealed-secrets / external-secrets integration.
+# Leave existingSecret empty to have the chart create a Secret from these values.
+secrets:
+  existingSecret: ""       # name of a pre-existing Secret; overrides the fields below
+  jwtSecret: "change-me-in-production"
+  internalAuthToken: "change-me-in-production"
+
+# ── Envoy edge proxy ────────────────────────────────────────────────────────────
+envoy:
+  enabled: true
+  image:
+    repository: envoyproxy/envoy
+    tag: v1.29-latest
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  service:
+    type: LoadBalancer
+    port: 80
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: nlb
+      service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+  resources:
+    requests:
+      cpu: 500m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 512Mi
+  adminPort: 9901
+  # Inline envoy config — override to customise routing / rate-limits.
+  config: |
+    static_resources:
+      listeners:
+        - name: main
+          address:
+            socket_address: { address: 0.0.0.0, port_value: 10000 }
+          filter_chains:
+            - filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: megachat_edge
+                    codec_type: AUTO
+                    upgrade_configs:
+                      - upgrade_type: websocket
+                        enabled: true
+                    stream_idle_timeout: 3600s
+                    request_timeout: 30s
+                    access_log:
+                      - name: envoy.access_loggers.stdout
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                    route_config:
+                      name: local_route
+                      virtual_hosts:
+                        - name: megachat
+                          domains: ["*"]
+                          routes:
+                            - match: { path: "/ws" }
+                              route:
+                                cluster: gateway
+                                timeout: 0s
+                                upgrade_configs:
+                                  - upgrade_type: websocket
+                                    enabled: true
+                            - match: { prefix: "/" }
+                              route:
+                                cluster: gateway
+                                timeout: 30s
+                                retry_policy:
+                                  retry_on: "5xx,reset,connect-failure"
+                                  num_retries: 2
+                    http_filters:
+                      - name: envoy.filters.http.local_ratelimit
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit
+                          stat_prefix: http_local_rate_limiter
+                          token_bucket:
+                            max_tokens: 1000
+                            tokens_per_fill: 100
+                            fill_interval: 1s
+                          filter_enabled:
+                            default_value: { numerator: 100, denominator: HUNDRED }
+                          filter_enforced:
+                            default_value: { numerator: 100, denominator: HUNDRED }
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+      clusters:
+        - name: gateway
+          type: STRICT_DNS
+          lb_policy: LEAST_REQUEST
+          load_assignment:
+            cluster_name: gateway
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: gateway
+                          port_value: 8080
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 100000
+                max_pending_requests: 50000
+                max_requests: 100000
+          health_checks:
+            - timeout: 3s
+              interval: 10s
+              unhealthy_threshold: 3
+              healthy_threshold: 2
+              http_health_check: { path: /health }
+    admin:
+      address:
+        socket_address: { address: 0.0.0.0, port_value: 9901 }
+
+# ── Gateway ─────────────────────────────────────────────────────────────────────
+gateway:
+  image:
+    repository: megachat/gateway
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicaCount: 5
+  service:
+    type: ClusterIP   # Envoy is the public-facing LB; gateway stays internal
+    port: 8080
+    metricsPort: 9091
+  env:
+    maxConnections: "100000"
+    rateLimitRPS: "100"
+    rateLimitBurst: "200"
+    wsReadBuffer: "4096"
+    wsWriteBuffer: "4096"
+  resources:
+    requests:
+      cpu: "2"
+      memory: 4Gi
+    limits:
+      cpu: "4"
+      memory: 8Gi
+  hpa:
+    enabled: true
+    minReplicas: 5
+    maxReplicas: 80
+    targetCPUUtilization: 60
+    targetMemoryUtilization: 70
+    targetConnections: "80000"  # custom metric: megachat_gateway_active_connections
+  pdb:
+    minAvailable: "70%"
+  terminationGracePeriodSeconds: 60
+  sysctlTuning: true   # init container that sets net.core.somaxconn etc.
+
+# ── Chat service ────────────────────────────────────────────────────────────────
+chatService:
+  image:
+    repository: megachat/chat-service
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicaCount: 3
+  service:
+    port: 8080
+    metricsPort: 9091
+  env:
+    scyllaConsistency: LOCAL_QUORUM
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  hpa:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 30
+    targetCPUUtilization: 65
+  pdb:
+    minAvailable: 2
+
+# ── Presence service ─────────────────────────────────────────────────────────────
+presenceService:
+  image:
+    repository: megachat/presence-service
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicaCount: 3
+  service:
+    port: 8082
+    metricsPort: 9091
+  env:
+    rustLog: "presence_service=info"
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  hpa:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 15
+    targetMemoryUtilization: 70
+  pdb:
+    minAvailable: 2
+
+# ── Push service ─────────────────────────────────────────────────────────────────
+pushService:
+  image:
+    repository: megachat/push-service
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicaCount: 5
+  service:
+    port: 8083
+    metricsPort: 9091
+  env:
+    pushWorkers: "64"
+    rustLog: "push_service=info"
+  resources:
+    requests:
+      cpu: "1"
+      memory: 1Gi
+    limits:
+      cpu: "4"
+      memory: 2Gi
+  hpa:
+    enabled: true
+    minReplicas: 5
+    maxReplicas: 50
+    targetCPUUtilization: 60
+  pdb:
+    minAvailable: 3

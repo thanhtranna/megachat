@@ -1,0 +1,36 @@
+# === Rust services multi-stage build ===
+# Produces minimal distroless images (~25MB)
+# Build: docker build --build-arg SERVICE=presence -f deployments/docker/Dockerfile.rust -t megachat-presence .
+
+ARG SERVICE=presence
+
+# Stage 1: Build with cargo-chef for cached dependencies
+FROM rust:1.77-slim AS planner
+RUN cargo install cargo-chef
+WORKDIR /build
+COPY rust-services/ ./rust-services/
+WORKDIR /build/rust-services/${SERVICE}
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM rust:1.77-slim AS builder
+ARG SERVICE
+RUN cargo install cargo-chef
+WORKDIR /build/rust-services/${SERVICE}
+
+# Cache dependencies
+COPY --from=planner /build/rust-services/${SERVICE}/recipe.json recipe.json
+RUN cargo chef cook --release --recipe-path recipe.json
+
+# Build application
+COPY rust-services/${SERVICE}/ .
+RUN cargo build --release && \
+    cp target/release/${SERVICE}-service /app
+
+# Stage 2: Runtime (distroless for minimal attack surface)
+FROM gcr.io/distroless/cc-debian12
+
+COPY --from=builder /app /app
+
+EXPOSE 8082 9091
+
+ENTRYPOINT ["/app"]

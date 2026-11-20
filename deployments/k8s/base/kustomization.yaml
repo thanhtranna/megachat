@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: megachat
+
+resources:
+  - namespace.yaml
+  - gateway.yaml
+  - chat-service.yaml
+  - presence-service.yaml
+  - push-service.yaml
+  - nats.yaml
+  - redis.yaml
+  - scylladb.yaml
+  - monitoring.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: megachat

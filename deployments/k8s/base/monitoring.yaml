@@ -1,0 +1,79 @@
+# Monitoring namespace and base resources
+# In production, use kube-prometheus-stack Helm chart for full observability
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: megachat-config
+  namespace: megachat
+data:
+  nats-urls: "nats://nats-0.nats-headless.megachat:4222,nats://nats-1.nats-headless.megachat:4222,nats://nats-2.nats-headless.megachat:4222"
+  scylla-hosts: "scylladb-0.scylladb-headless.megachat:9042,scylladb-1.scylladb-headless.megachat:9042,scylladb-2.scylladb-headless.megachat:9042"
+  redis-addrs: "redis-0.redis-headless.megachat:6379,redis-1.redis-headless.megachat:6379,redis-2.redis-headless.megachat:6379"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: megachat-secrets
+  namespace: megachat
+type: Opaque
+stringData:
+  jwt-secret: "CHANGE-THIS-IN-PRODUCTION-USE-EXTERNAL-SECRETS-OPERATOR"
+---
+# NetworkPolicy: restrict inter-service communication
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: megachat
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-ingress
+  namespace: megachat
+spec:
+  podSelector:
+    matchLabels:
+      app: gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 8080
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-internal-traffic
+  namespace: megachat
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: megachat
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: megachat
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: megachat
+    - to:  # Allow DNS resolution
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP

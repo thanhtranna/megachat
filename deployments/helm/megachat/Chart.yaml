@@ -1,0 +1,13 @@
+apiVersion: v2
+name: megachat
+description: Real-time messaging platform — gateway, chat, presence, push, and edge proxy.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - messaging
+  - websocket
+  - realtime
+home: https://github.com/megachat/megachat
+maintainers:
+  - name: megachat team

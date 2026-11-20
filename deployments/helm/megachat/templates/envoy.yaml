@@ -1,0 +1,116 @@
+{{- if .Values.envoy.enabled }}
+{{- $cfg := .Values.envoy }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: envoy-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "megachat.labels" . | nindent 4 }}
+    app.kubernetes.io/name: envoy
+data:
+  envoy.yaml: |
+    {{- .Values.envoy.config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: envoy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "megachat.labels" . | nindent 4 }}
+    app.kubernetes.io/name: envoy
+    app.kubernetes.io/component: edge-proxy
+spec:
+  replicas: {{ $cfg.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "megachat.selectorLabels" (dict "component" "envoy" "context" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "megachat.selectorLabels" (dict "component" "envoy" "context" .) | nindent 8 }}
+        app.kubernetes.io/component: edge-proxy
+      annotations:
+        checksum/envoy-config: {{ .Values.envoy.config | sha256sum }}
+    spec:
+      {{- include "megachat.imagePullSecrets" . | nindent 6 }}
+      affinity:
+        {{- include "megachat.topologySpread" "envoy" | nindent 8 }}
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: envoy
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: envoy
+          image: {{ include "megachat.image" (dict "global" .Values.global "image" $cfg.image) }}
+          imagePullPolicy: {{ $cfg.image.pullPolicy }}
+          args: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+          ports:
+            - name: http
+              containerPort: 10000
+            - name: admin
+              containerPort: {{ $cfg.adminPort }}
+          volumeMounts:
+            - name: envoy-config
+              mountPath: /etc/envoy
+              readOnly: true
+          resources:
+            {{- toYaml $cfg.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: {{ $cfg.adminPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: {{ $cfg.adminPort }}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+      volumes:
+        - name: envoy-config
+          configMap:
+            name: envoy-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: envoy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "megachat.labels" . | nindent 4 }}
+    app.kubernetes.io/name: envoy
+  {{- with $cfg.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $cfg.service.type }}
+  selector:
+    {{- include "megachat.selectorLabels" (dict "component" "envoy" "context" .) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $cfg.service.port }}
+      targetPort: 10000
+      protocol: TCP
+  externalTrafficPolicy: Local
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: envoy-pdb
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "megachat.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "megachat.selectorLabels" (dict "component" "envoy" "context" .) | nindent 6 }}
+{{- end }}

@@ -1,0 +1,172 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-service
+  namespace: megachat
+  labels:
+    app: chat-service
+    tier: core
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: chat-service
+  template:
+    metadata:
+      labels:
+        app: chat-service
+        tier: core
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9091"
+    spec:
+      terminationGracePeriodSeconds: 30
+      affinity:
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: DoNotSchedule
+            labelSelector:
+              matchLabels:
+                app: chat-service
+      containers:
+        - name: chat-service
+          image: megachat/chat-service:latest
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 9090
+            - name: metrics
+              containerPort: 9091
+          env:
+            - name: SERVICE_NAME
+              value: chat-service
+            - name: ENVIRONMENT
+              value: production
+            - name: HTTP_PORT
+              value: "8080"
+            - name: GRPC_PORT
+              value: "9090"
+            - name: METRICS_PORT
+              value: "9091"
+            - name: NATS_URLS
+              valueFrom:
+                configMapKeyRef:
+                  name: megachat-config
+                  key: nats-urls
+            - name: SCYLLA_HOSTS
+              valueFrom:
+                configMapKeyRef:
+                  name: megachat-config
+                  key: scylla-hosts
+            - name: SCYLLA_KEYSPACE
+              value: megachat
+            - name: SCYLLA_CONSISTENCY
+              value: LOCAL_QUORUM
+            - name: REDIS_ADDRS
+              valueFrom:
+                configMapKeyRef:
+                  name: megachat-config
+                  key: redis-addrs
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: megachat-secrets
+                  key: jwt-secret
+            - name: INTERNAL_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: megachat-secrets
+                  key: internal-auth-token
+            - name: OTEL_ENDPOINT
+              value: "otel-collector.monitoring:4317"
+            - name: OTEL_SAMPLE_RATE
+              value: "0.01"
+            - name: LOG_LEVEL
+              value: "info"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat-service
+  namespace: megachat
+spec:
+  type: ClusterIP
+  selector:
+    app: chat-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+    - name: grpc
+      port: 9090
+      targetPort: 9090
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: chat-service-hpa
+  namespace: megachat
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: chat-service
+  minReplicas: 3
+  maxReplicas: 30
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 10
+          periodSeconds: 120
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: chat-service-pdb
+  namespace: megachat
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: chat-service

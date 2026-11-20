@@ -1,0 +1,251 @@
+# Local development stack — mirrors production topology
+# Run: docker compose -f deployments/docker/docker-compose.yml up
+
+services:
+  # === Infrastructure ===
+
+  nats:
+    image: nats:2.10-alpine
+    command: >
+      --jetstream
+      --store_dir /data
+      -p 4222
+      -m 8222
+    ports:
+      - "4222:4222" # Client
+      - "8222:8222" # Monitoring
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  scylladb:
+    image: scylladb/scylla:5.4
+    command: >
+      --smp 2
+      --memory 2G
+      --overprovisioned 1
+      --developer-mode 1
+      --minimum-replication-factor-warn-threshold 1
+    ports:
+      - "9042:9042" # CQL
+      - "9180:9180" # Prometheus metrics
+    volumes:
+      - scylla-data:/var/lib/scylla
+    healthcheck:
+      test: ["CMD", "cqlsh", "-e", "describe cluster"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: >
+      redis-server
+      --maxmemory 1gb
+      --maxmemory-policy allkeys-lru
+      --save ""
+      --appendonly no
+      --tcp-backlog 511
+      --hz 100
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # Console
+    environment:
+      MINIO_ROOT_USER: megachat
+      MINIO_ROOT_PASSWORD: megachat123
+    volumes:
+      - minio-data:/data
+
+  # === Observability ===
+
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+
+  grafana:
+    image: grafana/grafana:10.2.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.52
+    ports:
+      - "16686:16686" # UI
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+
+  # === Edge Proxy ===
+
+  envoy:
+    image: envoyproxy/envoy:v1.29-latest
+    ports:
+      - "80:10000"    # HTTP edge (maps to listener port_value)
+      - "9901:9901"   # Envoy admin UI
+    volumes:
+      - ../../configs/envoy-dev.yaml:/etc/envoy/envoy.yaml:ro
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+    depends_on:
+      - gateway
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9901/ready || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # === Application Services ===
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: gateway
+    ports:
+      - "8080:8080"
+      - "9091:9091"
+    environment:
+      SERVICE_NAME: gateway
+      ENVIRONMENT: dev
+      HTTP_PORT: "8080"
+      METRICS_PORT: "9091"
+      NATS_URLS: nats://nats:4222
+      REDIS_ADDRS: redis:6379
+      JWT_SECRET: dev-secret-change-in-production
+      INTERNAL_AUTH_TOKEN: local-dev-internal-token
+      CHAT_SERVICE_URL: http://chat-service:8080
+      PRESENCE_SERVICE_URL: http://presence-service:8082
+      PUSH_SERVICE_URL: http://push-service:8083
+      SCYLLA_HOSTS: scylladb:9042
+      SCYLLA_KEYSPACE: megachat
+      OTEL_ENDPOINT: jaeger:4317
+      LOG_LEVEL: debug
+      GW_MAX_CONNECTIONS: "10000"
+      GW_RATE_LIMIT_RPS: "1000"
+    depends_on:
+      scylladb:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2"
+
+  chat-service:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: chat-service
+    ports:
+      - "8081:8080"
+    environment:
+      SERVICE_NAME: chat-service
+      JWT_SECRET: dev-secret-change-in-production
+      INTERNAL_AUTH_TOKEN: local-dev-internal-token
+      ENVIRONMENT: dev
+      HTTP_PORT: "8080"
+      NATS_URLS: nats://nats:4222
+      SCYLLA_HOSTS: scylladb:9042
+      SCYLLA_KEYSPACE: megachat
+      REDIS_ADDRS: redis:6379
+      OTEL_ENDPOINT: jaeger:4317
+      LOG_LEVEL: debug
+    depends_on:
+      nats:
+        condition: service_healthy
+      scylladb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  presence-service:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: presence-service
+    ports:
+      - "8082:8082"
+    environment:
+      HTTP_PORT: "8082"
+      OTEL_ENDPOINT: jaeger:4317
+      SERVER_ID: presence-dev-0
+      NATS_URLS: nats://nats:4222
+      REDIS_ADDRS: redis:6379
+      ENVIRONMENT: dev
+      INTERNAL_AUTH_TOKEN: local-dev-internal-token
+    depends_on:
+      nats:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1"
+
+  push-service:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: push-service
+    ports:
+      - "8083:8083"
+    environment:
+      HTTP_PORT: "8083"
+      OTEL_ENDPOINT: jaeger:4317
+      PUSH_WORKERS: "16"
+      NATS_URLS: nats://nats:4222
+      ENVIRONMENT: dev
+      INTERNAL_AUTH_TOKEN: local-dev-internal-token
+    depends_on:
+      nats:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "2"
+
+volumes:
+  nats-data:
+  scylla-data:
+  minio-data:
+  grafana-data:
