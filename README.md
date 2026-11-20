@@ -1,6 +1,36 @@
-# MegaChat — 50M DAU Real-time Messaging Platform
+# MegaChat — Real-time Messaging Platform
 
-Production-ready, high-performance real-time messaging system designed for **50 million DAU** and **500K RPS**.
+A real-time messaging prototype targeting **50 million DAU** and **500K RPS**. Capacity and latency figures below are design targets, not verified production results.
+
+## Reliability and API additions
+
+- Retry-safe WebSocket sends with seven-day client-key retention and explicit acceptance ACKs.
+- Rotating refresh tokens, device sessions, logout, and revocation backed by Redis.
+- Room catch-up, persistence status, monotonic delivered/read receipts, and bounded unread counts.
+- Versioned, checksummed CQL migrations and durable dead-letter archival/replay.
+- Real NATS/Redis/ScyllaDB integration tests in CI; default images use Go consumers.
+
+Read the [HTTP OpenAPI contract](docs/api/openapi.json), [WebSocket protocol](docs/api/WEBSOCKET.md),
+[Postman collection](docs/api/megachat.postman_collection.json), [operations guide](docs/OPERATIONS.md),
+and [measured benchmark report](docs/BENCHMARKS.md).
+
+```sh
+make integration-up
+make test-integration
+make integration-down
+```
+
+Existing sessions require a new login after upgrading. Apply migrations before
+starting services. Read the operations guide for legacy schema checks and stream
+retention/receipt limitations.
+
+## Storage and reliability techniques
+
+New writes use monthly ScyllaDB partitions and a recoverable per-room commit journal.
+Catch-up uses committed sequence cursors; gateway sends are bounded by in-flight
+and consumer-backlog admission limits. Chaos tests, fuzz campaigns, and SLO
+metrics/alerts cover these paths. See [RELIABILITY.md](docs/RELIABILITY.md) for
+configuration, upgrade steps, cursor semantics, and throughput tradeoffs.
 
 ## Architecture Overview
 
@@ -29,8 +59,8 @@ ScyllaDB Redis  S3    Persistent storage layer
 
 | Layer             | Technology                           | Why                                                     |
 | ----------------- | ------------------------------------ | ------------------------------------------------------- |
-| **Gateway**       | Go 1.22+                             | High-concurrency, goroutine-per-connection, low latency |
-| **Chat Service**  | Go 1.22+                             | Message routing, room management, history               |
+| **Gateway**       | Go 1.25+                             | High-concurrency, goroutine-per-connection, low latency |
+| **Chat Service**  | Go 1.25+                             | Message routing, room management, history               |
 | **Presence**      | Rust (Tokio)                         | Sub-ms online/typing tracking, CRDT-based               |
 | **Push**          | Rust (Tokio)                         | Fan-out to millions of connections, zero-copy           |
 | **Message Bus**   | NATS JetStream                       | Ordered delivery, at-least-once, partitioned by room_id |
@@ -71,7 +101,7 @@ ScyllaDB Redis  S3    Persistent storage layer
 
 ### 5. Resilience Between Services
 
-- Internal HTTP endpoints (`/presence/*`, `/push/*`, `/rooms/*/members/*`) require a shared-secret header `X-Internal-Token` when `INTERNAL_AUTH_TOKEN` is set. Constant-time comparison; empty token acts as pass-through for dev.
+- Internal HTTP endpoints (`/presence/*`, `/push/*`, `/internal/rooms/*/members/*`) require a shared-secret header `X-Internal-Token` when `INTERNAL_AUTH_TOKEN` is set. Constant-time comparison; empty token acts as pass-through for dev.
 - Gateway → chat / presence HTTP calls go through a resilient client ([`internal/common/httpx`](internal/common/httpx/doer.go)) with:
   - Per-attempt timeout (500ms default), bounded retries with decorrelated jitter backoff
   - Retry only on 5xx / 429; 4xx passes through immediately
@@ -94,7 +124,7 @@ ScyllaDB Redis  S3    Persistent storage layer
 | Tool           | Version | Required                | Install                                          |
 | -------------- | ------- | ----------------------- | ------------------------------------------------ |
 | Docker Desktop | 24+     | Yes                     | https://docs.docker.com/get-docker/              |
-| Go             | 1.22+   | Yes                     | https://go.dev/dl/                               |
+| Go             | 1.25+   | Yes                     | https://go.dev/dl/                               |
 | Rust           | 1.77+   | Optional                | https://rustup.rs/                               |
 | k6             | 0.49+   | Optional (load testing) | https://k6.io/docs/getting-started/installation/ |
 | wscat          | any     | Optional (WS testing)   | `npm install -g wscat`                           |
@@ -111,7 +141,7 @@ This single command will:
 2. Wait for all services to be healthy
 3. Run ScyllaDB schema migrations
 4. Build and start all 4 Go services natively
-5. Build and start Rust services (if Rust is installed)
+5. Use the Go presence and push services; Rust alternatives are experimental
 
 When you see `MegaChat is running!`, everything is ready.
 
@@ -143,40 +173,16 @@ docker compose -f deployments/docker/docker-compose.infra.yml ps
 ### Step 2: Run database migrations
 
 ```bash
-docker compose -f deployments/docker/docker-compose.infra.yml exec scylladb \
-  cqlsh -e "
-    CREATE KEYSPACE IF NOT EXISTS megachat
-    WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1};
-
-    USE megachat;
-
-    CREATE TABLE IF NOT EXISTS messages (
-        room_id text, msg_id text, sender_id text, msg_type text,
-        content text, timestamp_ms bigint, reply_to text,
-        metadata map<text, text>,
-        PRIMARY KEY (room_id, msg_id)
-    ) WITH CLUSTERING ORDER BY (msg_id DESC);
-
-    CREATE TABLE IF NOT EXISTS rooms (
-        room_id text PRIMARY KEY, name text, room_type text,
-        created_by text, created_at bigint, avatar_url text,
-        settings map<text, text>
-    );
-
-    CREATE TABLE IF NOT EXISTS room_members (
-        room_id text, user_id text, joined_at bigint, role text,
-        PRIMARY KEY (room_id, user_id)
-    );
-
-    CREATE TABLE IF NOT EXISTS users (
-        user_id text PRIMARY KEY, username text, display_name text,
-        avatar_url text, created_at bigint, last_seen_ms bigint,
-        settings map<text, text>
-    );
-  "
+SCYLLA_HOSTS=localhost:9042 SCYLLA_KEYSPACE=megachat go run ./cmd/migrate
 ```
 
+This applies the versioned schema shared by the application and local launcher.
+See [migration and upgrade instructions](docs/OPERATIONS.md#migrations) for existing installations.
+
 ### Step 3: Start Go services (each in a separate terminal)
+
+Run the shared `export` command below in **every terminal** before starting a service,
+so gateway and chat-service use the same JWT and internal secrets.
 
 ```bash
 # Terminal 1 — Gateway (WebSocket + HTTP)
@@ -201,7 +207,10 @@ SERVICE_NAME=push-service HTTP_PORT=8083 METRICS_PORT=9391 PUSH_WORKERS=8 \
   go run ./cmd/push-service
 ```
 
-### Step 4 (Optional): Start Rust services
+### Step 4 (Optional): Experiment with Rust services
+
+Use a separate development NATS instance for these alternatives. They are not
+compatible replacements for the default Go delivery consumers.
 
 ```bash
 # Terminal 5 — Rust Presence Engine
@@ -288,57 +297,69 @@ curl http://localhost:8083/push/stats
 # → {"workers":8,"delivered":3,"failed":0,"in_flight":0,"queue_len":0,...}
 ```
 
-### Test WebSocket (with wscat)
+### Test authenticated rooms and WebSockets
+
+Use `http://localhost:8080/testui` to register, sign in, create rooms, and add members.
+For command-line testing (requires `jq` and `wscat`):
 
 ```bash
-npm install -g wscat
+AUTH=$(curl --fail -sS http://localhost:8080/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"alice","password":"example-password"}')
+TOKEN=$(printf '%s' "$AUTH" | jq -r .access_token)
+ROOM_ID=$(curl --fail -sS http://localhost:8080/api/v1/rooms \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"general","member_ids":[]}' | jq -r .room_id)
 
-# Connect (token validation is enabled — in dev, any non-empty token works
-# if you set JWT_SECRET and generate a token, or modify the gateway for dev mode)
-wscat -c "ws://localhost:8080/ws?token=test"
+curl --fail -sS "http://localhost:8080/api/v1/rooms/$ROOM_ID/messages?limit=100" \
+  -H "Authorization: Bearer $TOKEN"
+wscat -c "ws://localhost:8080/ws?token=$TOKEN"
 ```
 
-Once connected, send JSON messages:
+Send the following events, substituting the returned `ROOM_ID`:
 
 ```json
-{ "type": "join_room", "payload": { "room_id": "room-1" } }
+{"type":"join_room","payload":{"room_id":"ROOM_ID"}}
+{"type":"send_message","payload":{"room_id":"ROOM_ID","content":"Hello!","type":"text"}}
 ```
 
-```json
-{
-  "type": "send_message",
-  "payload": {
-    "room_id": "room-1",
-    "content": "Hello MegaChat!",
-    "type": "text"
-  }
-}
-```
-
-```json
-{ "type": "typing", "payload": { "room_id": "room-1", "active": true } }
-```
-
-```json
-{ "type": "ping" }
-```
-
-### Test with multiple WebSocket clients
-
-Open 2 terminals with wscat, both join the same room.
-Messages sent by one client will be broadcast to the other:
+Register a second user and use the room owner's access token to add that user's ID:
 
 ```bash
-# Terminal A
-wscat -c "ws://localhost:8080/ws?token=test-user-a"
-> {"type":"join_room","payload":{"room_id":"room-1"}}
-> {"type":"send_message","payload":{"room_id":"room-1","content":"Hello from A!","type":"text"}}
-
-# Terminal B
-wscat -c "ws://localhost:8080/ws?token=test-user-b"
-> {"type":"join_room","payload":{"room_id":"room-1"}}
-# ← should receive the message from A
+curl --fail -X POST "http://localhost:8080/api/v1/rooms/$ROOM_ID/members/$SECOND_USER_ID" \
+  -H "Authorization: Bearer $TOKEN"
 ```
+
+Connect the second user using their own access token, then subscribe to the room.
+WebSocket `join_room`/`leave_room` only change subscriptions; they do not grant or
+remove durable membership. Sending, typing, room lookup, and history require
+membership. Only the creator can add or remove members through HTTP. Room creation
+always uses the authenticated caller as the creator, ignoring `created_by` input.
+
+### Authentication and attachment compatibility
+
+- Access JWTs require the `megachat` issuer, `access` subject, expiration, and user ID.
+  Previously issued tokens without that subject require signing in again. Refresh
+  tokens cannot be used for API or WebSocket access; refresh rotation/revocation
+  remains future work.
+- Gateway and chat-service must share `JWT_SECRET` and `INTERNAL_AUTH_TOKEN`.
+  Internal membership checks use `GET /internal/rooms/{roomID}/members/{userID}`;
+  public room endpoints use bearer access tokens, not the internal token.
+- Upload with `POST /api/v1/upload?room_id=ROOM_ID`, a bearer access token, and the
+  multipart `file` field. Downloads also require a bearer access token and current
+  membership in the attachment's room. Browser clients must fetch with that header.
+  Older objects without room metadata are denied until migrated. Responses disable
+  shared caching and download as attachments. The 50 MB upload limit remains;
+  per-user storage quotas are not yet implemented.
+- History reads use ScyllaDB, including the extra row needed for `has_more`.
+  Redis still caches individual message lookups; incomplete room caches are not
+  used for pagination.
+- Room lookup and push publication failures return errors so the chat consumer
+  retries. Push publication supplies a stable JetStream deduplication ID; this is
+  bounded by the stream's deduplication window, not an end-to-end exactly-once guarantee.
+- Concurrent username registration uses a conditional ScyllaDB reservation. An
+  ambiguous reservation timeout keeps the account record to avoid a dangling mapping;
+  reconciliation of unused records remains an operational task.
 
 ### Benchmarks
 
@@ -363,16 +384,25 @@ benchstat old.txt new.txt
 
 Key benchmarks and their performance targets:
 
-| Benchmark | Target |
-| --- | --- |
-| `BenchmarkHubBroadcastToRoom_*` | Fan-out to 10/100/1000 members |
-| `BenchmarkProcessIncomingMessage` | <5ms p99 (chat hot path) |
-| `BenchmarkGetBulkStatus_*` | <1ms for 1000-user bulk presence lookup |
-| `BenchmarkDeliver_*` | <2ms per delivery task (direct/batched/tiered) |
-| `BenchmarkValidateToken` | JWT validation on every WS message |
-| `BenchmarkRateLimiterAllow_*` | Per-IP token bucket at 500K RPS |
+| Benchmark                         | Target                                         |
+| --------------------------------- | ---------------------------------------------- |
+| `BenchmarkHubBroadcastToRoom_*`   | Fan-out to 10/100/1000 members                 |
+| `BenchmarkProcessIncomingMessage` | <5ms p99 (chat hot path)                       |
+| `BenchmarkGetBulkStatus_*`        | <1ms for 1000-user bulk presence lookup        |
+| `BenchmarkDeliver_*`              | <2ms per delivery task (direct/batched/tiered) |
+| `BenchmarkValidateToken`          | JWT validation on every WS message             |
+| `BenchmarkRateLimiterAllow_*`     | Per-IP token bucket at 500K RPS                |
 
 ### Load Testing (k6)
+
+Set `JWT_TOKEN` to an access token and `ROOM_IDS` to comma-separated existing room
+IDs whose membership includes that user. The script rejects missing configuration.
+`cmd/wsbench` message workloads likewise require `-room-ids` and membership for
+`bench_00000000`, `bench_00000001`, etc.; connection-only mode needs no rooms.
+The Make targets use the dev identity `loadtest-user`; provision its memberships
+first and pass `ROOM_IDS=...` to Make. CI uses `STAGING_LOAD_TEST_TOKEN` and
+`STAGING_LOAD_TEST_ROOM_IDS` secrets. A single shared token measures connection and
+send behavior; separate recipient identities are needed to validate fan-out latency.
 
 ```bash
 # Quick smoke test (100 VUs, 2 min)
@@ -387,17 +417,17 @@ BASE_URL=ws://localhost:8080 k6 run --vus 500 --duration 5m tests/load/chat_load
 
 ## Dashboard URLs
 
-| Service | URL | Credentials |
-| --- | --- | --- |
-| **Envoy edge** | [http://localhost:80](http://localhost:80) | — |
-| Envoy admin | [http://localhost:9901](http://localhost:9901) | — |
-| Grafana | [http://localhost:3000](http://localhost:3000) | admin / admin |
-| Jaeger (tracing) | [http://localhost:16686](http://localhost:16686) | — |
-| Prometheus | [http://localhost:9090](http://localhost:9090) | — |
-| NATS Monitor | [http://localhost:8222](http://localhost:8222) | — |
-| MinIO Console | [http://localhost:9001](http://localhost:9001) | megachat / megachat123 |
+| Service          | URL                                              | Credentials            |
+| ---------------- | ------------------------------------------------ | ---------------------- |
+| **Envoy edge**   | [http://localhost:80](http://localhost:80)       | —                      |
+| Envoy admin      | [http://localhost:9901](http://localhost:9901)   | —                      |
+| Grafana          | [http://localhost:3000](http://localhost:3000)   | admin / admin          |
+| Jaeger (tracing) | [http://localhost:16686](http://localhost:16686) | —                      |
+| Prometheus       | [http://localhost:9090](http://localhost:9090)   | —                      |
+| NATS Monitor     | [http://localhost:8222](http://localhost:8222)   | —                      |
+| MinIO Console    | [http://localhost:9001](http://localhost:9001)   | megachat / megachat123 |
 
-Import `configs/grafana-dashboard.json` into Grafana to see the MegaChat production overview dashboard.
+Import `deployments/docker/grafana/dashboards/megachat.json` into Grafana to see the MegaChat production overview dashboard.
 
 ## Useful Make Targets
 
@@ -505,7 +535,7 @@ lsof -i :8080  # or :8081, :8082, :8083
 Run `go mod tidy` to fetch dependencies. Note: in the boilerplate, external packages are referenced but `go.sum` is not committed. On first run, Go will download them automatically.
 
 **WebSocket connection rejected:**
-The gateway validates JWT tokens. For dev testing, you can temporarily disable validation or generate a test token using the auth package.
+The gateway validates JWT tokens. Sign in to obtain a fresh access token; refresh tokens and placeholder strings are rejected.
 
 **Docker containers not healthy:**
 

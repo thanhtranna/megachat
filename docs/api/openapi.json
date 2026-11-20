@@ -1,0 +1,1312 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "MegaChat HTTP API",
+    "version": "1.0.0",
+    "description": "Gateway endpoints. WebSocket protocol: docs/api/WEBSOCKET.md. Some errors return text/plain; clients must not assume JSON errors."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "summary": "Register an account",
+        "operationId": "post_auth_register",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Authentication store unavailable or bcrypt concurrency exhausted",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          },
+          "429": {
+            "description": "Shared IP or account attempt limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until retry"
+              }
+            }
+          }
+        },
+        "description": "",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Register"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Device-ID",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "Create a device session",
+        "operationId": "post_auth_login",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Authentication store unavailable or bcrypt concurrency exhausted",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          },
+          "429": {
+            "description": "Shared IP or account attempt limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until retry"
+              }
+            }
+          }
+        },
+        "description": "",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Device-ID",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "summary": "Rotate refresh token",
+        "operationId": "post_auth_refresh",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "Use once. Reuse revokes the entire device session. Serialize refresh requests. Session lifetime is bounded by the original login expiry.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Refresh"
+              }
+            }
+          }
+        },
+        "parameters": []
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "summary": "Revoke current session",
+        "operationId": "post_auth_logout",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": []
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "summary": "List active device sessions",
+        "operationId": "get_auth_sessions",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Session"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": []
+      }
+    },
+    "/auth/sessions/{sessionID}": {
+      "delete": {
+        "summary": "Revoke one of your device sessions",
+        "operationId": "delete_auth_sessions_sessionID",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/rooms": {
+      "get": {
+        "summary": "List your rooms",
+        "operationId": "get_rooms",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Room"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": []
+      },
+      "post": {
+        "summary": "Create room",
+        "operationId": "post_rooms",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoom"
+              }
+            }
+          }
+        },
+        "parameters": []
+      }
+    },
+    "/rooms/{roomID}": {
+      "get": {
+        "summary": "Read room metadata",
+        "operationId": "get_rooms_roomID",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/rooms/{roomID}/members/{userID}": {
+      "post": {
+        "summary": "Add member (owner only)",
+        "operationId": "post_rooms_roomID_members_userID",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Remove member (owner only)",
+        "operationId": "delete_rooms_roomID_members_userID",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/rooms/{roomID}/messages": {
+      "get": {
+        "summary": "Read descending message history",
+        "operationId": "get_rooms_roomID_messages",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/rooms/{roomID}/sync": {
+      "get": {
+        "summary": "Catch up in ascending message ID order",
+        "operationId": "get_rooms_roomID_sync",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sync"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          },
+          "410": {
+            "description": "Cursor history expired; obtain checkpoint, reload history, then sync from checkpoint."
+          }
+        },
+        "description": "Commit-order catch-up by default. Use next_cursor until has_more is false. cursor is a decimal string; 410 means history expired and requires checkpoint + snapshot reload. Explicit after_id selects the legacy creation-order compatibility path.",
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            "description": "Exclusive committed sequence, default 0. Never advance from a live event."
+          }
+        ]
+      }
+    },
+    "/rooms/{roomID}/receipts": {
+      "get": {
+        "summary": "Read current members\u2019 cumulative receipts",
+        "operationId": "get_rooms_roomID_receipts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Receipt"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Advance your cumulative receipt",
+        "operationId": "post_rooms_roomID_receipts",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "Message must exist in this room. Never moves backward. Read also advances delivered. Acknowledge only after reconciling all preceding messages in the range.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptUpdate"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/rooms/{roomID}/messages/{messageID}/status": {
+      "get": {
+        "summary": "Read persistence and recipient state",
+        "operationId": "get_rooms_roomID_messages_messageID_status",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "404 means not persisted or no longer retained; it does not prove failure. delivered_to/read_by derive from cumulative recipient receipts.",
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/upload": {
+      "post": {
+        "summary": "Upload room media",
+        "operationId": "post_upload",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/{id}/{name}": {
+      "get": {
+        "summary": "Download media (room membership required)",
+        "operationId": "get_media_id_name",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid or revoked session"
+          },
+          "403": {
+            "description": "Room access denied"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Resource not found or message not yet persisted"
+          }
+        },
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/rooms/{roomID}/checkpoint": {
+      "get": {
+        "operationId": "get_room_checkpoint",
+        "summary": "Capture a committed boundary before loading history",
+        "parameters": [
+          {
+            "name": "roomID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed room boundary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cursor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "cursor"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Not a member"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "TokenPair": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "Unix seconds"
+          }
+        },
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_at"
+        ]
+      },
+      "Account": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TokenPair"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "user_id": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "user_id",
+              "username",
+              "display_name"
+            ]
+          }
+        ]
+      },
+      "Register": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "description": "8\u201372 UTF-8 bytes"
+          },
+          "display_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "Login": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "Refresh": {
+        "type": "object",
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "integer"
+          }
+        },
+        "required": []
+      },
+      "Room": {
+        "type": "object",
+        "properties": {
+          "room_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer"
+          }
+        },
+        "required": []
+      },
+      "CreateRoom": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1\u2013200 UTF-8 bytes after trimming."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "group",
+              "channel"
+            ]
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "description": "One JSON object, maximum 64 KiB. Names and member IDs are trimmed; members are deduplicated and the authenticated creator is always included. Direct rooms require exactly two distinct members and fixed membership. Groups allow 256 members including the creator; channels have no group cap."
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "msg_id": {
+            "type": "string"
+          },
+          "room_id": {
+            "type": "string"
+          },
+          "sender_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "timestamp_ms": {
+            "type": "integer"
+          },
+          "reply_to": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Per-room commit sequence; zero/absent for legacy rows"
+          },
+          "persisted_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": []
+      },
+      "Receipt": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string"
+          },
+          "delivered_id": {
+            "type": "string"
+          },
+          "read_id": {
+            "type": "string"
+          },
+          "delivered_sequence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "read_sequence": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": []
+      },
+      "ReceiptUpdate": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "delivered",
+              "read"
+            ]
+          },
+          "message_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "message_id"
+        ]
+      },
+      "History": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "Sync": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "unread_count": {
+            "type": "integer"
+          },
+          "unread_count_is_lower_bound": {
+            "type": "boolean"
+          },
+          "head_cursor": {
+            "type": "string"
+          },
+          "unread_state_expired": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "MessageStatus": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "persisted"
+            ]
+          },
+          "delivered_to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "read_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": []
+      },
+      "Upload": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "required": []
+      }
+    }
+  }
+}
