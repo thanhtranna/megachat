@@ -582,7 +582,7 @@
     },
     "/rooms/{roomID}/sync": {
       "get": {
-        "summary": "Catch up in ascending message ID order",
+        "summary": "Catch up in committed sequence order",
         "operationId": "get_rooms_roomID_sync",
         "responses": {
           "200": {
@@ -596,7 +596,7 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid or ahead cursor, or the removed after_id query parameter"
           },
           "401": {
             "description": "Invalid or revoked session"
@@ -614,19 +614,12 @@
             "description": "Cursor history expired; obtain checkpoint, reload history, then sync from checkpoint."
           }
         },
-        "description": "Commit-order catch-up by default. Use next_cursor until has_more is false. cursor is a decimal string; 410 means history expired and requires checkpoint + snapshot reload. Explicit after_id selects the legacy creation-order compatibility path.",
+        "description": "Commit-sequence catch-up. Obtain the starting cursor from GET /rooms/{roomID}/checkpoint, then use next_cursor until has_more is false. cursor is a decimal string; 410 means history expired and requires checkpoint + snapshot reload. The legacy after_id parameter is no longer accepted and returns 400.",
         "parameters": [
           {
             "name": "roomID",
             "in": "path",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after_id",
-            "in": "query",
             "schema": {
               "type": "string"
             }

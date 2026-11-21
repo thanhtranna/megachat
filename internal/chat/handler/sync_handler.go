@@ -42,58 +42,18 @@ func respond(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func (h *ChatHandler) handleSync(w http.ResponseWriter, r *http.Request) {
-	if !r.URL.Query().Has("after_id") {
-		h.handleCommitSync(w, r)
+	// after_id was a legacy creation-order (ULID) cursor. Commit order is not
+	// ULID order — a message committed out of ULID order has a smaller id than
+	// the client's cursor and is never returned again — so resuming by after_id
+	// silently drops messages. Catch-up now uses the monotonic commit sequence
+	// exclusively; obtain the starting cursor from GET /rooms/{roomID}/checkpoint
+	// and page with ?cursor=. Rejecting it also removed the ULID-order unread
+	// computation, which undercounted for the same reason.
+	if r.URL.Query().Has("after_id") {
+		http.Error(w, `{"error":"after_id is no longer supported; use ?cursor= with the value from GET /rooms/{roomID}/checkpoint"}`, http.StatusBadRequest)
 		return
 	}
-	after := r.URL.Query().Get("after_id")
-	if after != "" {
-		if _, err := ulid.ParseStrict(after); err != nil {
-			http.Error(w, "invalid after_id", http.StatusBadRequest)
-			return
-		}
-	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit < 1 || limit > 100 {
-		limit = 100
-	}
-	room := r.PathValue("roomID")
-	msgs, err := h.syncRepo.After(r.Context(), room, after, limit+1)
-	if err != nil {
-		http.Error(w, "sync unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	more := len(msgs) > limit
-	if more {
-		msgs = msgs[:limit]
-	}
-	next := after
-	if len(msgs) > 0 {
-		next = msgs[len(msgs)-1].ID
-	}
-	receipts, err := h.syncRepo.Receipts(r.Context(), room)
-	if err != nil {
-		http.Error(w, "receipts unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	own := repository.Receipt{UserID: auth.ClaimsFromContext(r.Context()).UserID}
-	for _, receipt := range receipts {
-		if receipt.UserID == own.UserID {
-			own = receipt
-		}
-	}
-	unread, err := h.syncRepo.After(r.Context(), room, own.ReadID, 101)
-	if err != nil {
-		http.Error(w, "unread state unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	count := 0
-	for _, m := range unread {
-		if m.SenderID != own.UserID {
-			count++
-		}
-	}
-	respond(w, map[string]any{"messages": msgs, "has_more": more, "next_cursor": next, "receipt": own, "unread_count": count, "unread_count_is_lower_bound": len(unread) == 101})
+	h.handleCommitSync(w, r)
 }
 
 type receiptRequest struct {

@@ -44,8 +44,9 @@ The `room_receipts_v2` table is authoritative for new receipt APIs; legacy
 `user_rooms.last_read_id/unread_count` fields are not updated by these APIs.
 
 Migration 004 introduces monthly message buckets, commit journals, and sequence-based receipts.
-Read [RELIABILITY.md](RELIABILITY.md) before upgrading clients; new synchronization
-uses decimal sequence cursors, while explicit `after_id` retains the legacy behavior.
+Read [RELIABILITY.md](RELIABILITY.md) before upgrading clients; synchronization
+uses decimal sequence cursors. The legacy `after_id` sync parameter is no longer
+accepted — `GET /rooms/{roomID}/sync?after_id=...` returns 400; use `cursor`.
 
 ## Sessions
 

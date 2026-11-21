@@ -264,6 +264,13 @@ func TestChatLifecycle(t *testing.T) {
 	if retry := send("retry-key", "hello"); retry != id {
 		t.Fatal("retry changed message ID")
 	}
+	// Capture the commit-sequence cursor at `id` (the current head) so the
+	// catch-up below resumes from exactly after it via the reliable ?cursor=
+	// path. after_id is no longer accepted as a sync cursor.
+	var cp struct {
+		Cursor string `json:"cursor"`
+	}
+	json.Unmarshal(call("GET", chatHTTP.URL+"/rooms/"+room.ID+"/checkpoint", bob.Access, nil, 200), &cp)
 	// Consumer restart + offline receiver: queued messages must persist and catch up.
 	receiver.Close()
 	consumption.Stop()
@@ -280,7 +287,7 @@ func TestChatLifecycle(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	syncURL := chatHTTP.URL + "/rooms/" + room.ID + "/sync?after_id=" + id
+	syncURL := chatHTTP.URL + "/rooms/" + room.ID + "/sync?cursor=" + cp.Cursor
 	var syncReply struct {
 		Messages []repository.Message `json:"messages"`
 	}
@@ -288,6 +295,8 @@ func TestChatLifecycle(t *testing.T) {
 	if len(syncReply.Messages) != 1 || syncReply.Messages[0].ID != id2 {
 		t.Fatalf("catch-up: %+v", syncReply)
 	}
+	// after_id is rejected now; clients must use the commit-sequence cursor.
+	call("GET", chatHTTP.URL+"/rooms/"+room.ID+"/sync?after_id="+id, bob.Access, nil, 400)
 	// Concurrent receipt updates cannot move the cursor backward.
 	repo := repository.ScyllaSyncRepo{DB: db}
 	var wg sync.WaitGroup

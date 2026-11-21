@@ -47,9 +47,10 @@ retention period, so do not treat legacy receipt enrollment as retention-neutral
 6. On 410, repeat checkpoint + snapshot. An ahead/invalid cursor returns 400.
 
 This captures commits racing with snapshot reads, including messages whose ULIDs
-sort before messages already displayed. Explicit `after_id` remains a legacy
-creation-order compatibility path and does not have this guarantee. Clients must
-switch to `cursor` to benefit. The bundled test UI uses the new protocol.
+sort before messages already displayed. The legacy `after_id` sync cursor has
+been removed: because commit order is not ULID order, resuming by `after_id`
+silently skipped messages committed out of ULID order, so `sync?after_id=` now
+returns 400. Clients must use `cursor`. The bundled test UI uses the new protocol.
 
 Receipts now compare committed sequence positions, not ULID order. Read implies
 delivered, and both are monotonic across devices. They represent cumulative client

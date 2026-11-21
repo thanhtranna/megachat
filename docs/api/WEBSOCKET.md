@@ -6,8 +6,8 @@ Sessions are checked at connection, before each client event, and every 30 secon
 while connected. Refresh through HTTP, then reconnect with the new access token.
 
 Events are JSON objects `{ "type": "...", "payload": { ... } }`. A server frame
-may contain several newline-delimited JSON objects. WebSocket event fields are additive. HTTP synchronization defaults now use commit
-cursors; clients requiring creation-order pagination must explicitly use `after_id`.
+may contain several newline-delimited JSON objects. WebSocket event fields are additive. HTTP synchronization uses commit-sequence
+cursors; the legacy `after_id` sync parameter is no longer accepted (`sync?after_id=` returns 400).
 
 ## Send and retry
 
@@ -73,8 +73,8 @@ skipped just because a ULID sorts before a previously displayed message.
 
 On first connection (or HTTP 410 for expired journal history), capture
 `GET /api/v1/rooms/{roomID}/checkpoint`, load history, then sync from that checkpoint.
-Merge live and fetched messages by `msg_id`. Explicit `after_id` retains the legacy
-creation-order path without commit-order guarantees. See [reliability](../RELIABILITY.md).
+Merge live and fetched messages by `msg_id`. The legacy `after_id` sync cursor has
+been removed (`sync?after_id=` returns 400); use `cursor`. See [reliability](../RELIABILITY.md).
 
 Overload returns `error` with `code: overloaded` and `retry_after_ms: 1000`.
 Retry with jitter and the same client key; do not generate a new message identity.
