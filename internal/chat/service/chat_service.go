@@ -66,8 +66,13 @@ func (s *ChatService) ProcessIncomingMessage(ctx context.Context, data []byte) (
 		return fmt.Errorf("invalid message: missing required fields")
 	}
 
+	// msg.ID is the idempotency key for ScyllaDB persistence and the NATS
+	// dedup window. Minting one here would run again on every at-least-once
+	// redelivery and persist the same logical message under a new id, so a
+	// missing id is a permanent rejection routed to the DLQ. The producer
+	// (the gateway) always assigns a ULID upstream of this dedup boundary.
 	if msg.ID == "" {
-		msg.ID = ulid.MustNew(ulid.Timestamp(time.Now()), rand.Reader).String()
+		return fmt.Errorf("invalid message: missing id")
 	}
 	if msg.TimestampMs == 0 {
 		msg.TimestampMs = time.Now().UnixMilli()

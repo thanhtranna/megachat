@@ -72,8 +72,10 @@ func TestProcessIncomingMessage_PersistsAndFillsDefaults(t *testing.T) {
 	}}
 	svc := NewChatService(mr, rr, nil, zerolog.Nop())
 
-	// Omit ID and TimestampMs — service must fill them in.
+	// Provide the id (assigned upstream by the gateway) but omit TimestampMs —
+	// the service must fill the timestamp while preserving the id as-is.
 	data, _ := json.Marshal(map[string]any{
+		"msg_id":    "01HXYZ1234567890ABCDEFGHIJ",
 		"room_id":   "room-1",
 		"sender_id": "u1",
 		"content":   "hi",
@@ -86,8 +88,8 @@ func TestProcessIncomingMessage_PersistsAndFillsDefaults(t *testing.T) {
 		t.Fatalf("saved: want 1, got %d", len(mr.saved))
 	}
 	got := mr.saved[0]
-	if got.ID == "" {
-		t.Error("expected ID to be auto-filled")
+	if got.ID != "01HXYZ1234567890ABCDEFGHIJ" {
+		t.Errorf("expected id preserved, got %q", got.ID)
 	}
 	if got.TimestampMs == 0 {
 		t.Error("expected TimestampMs to be auto-filled")
@@ -104,6 +106,7 @@ func TestProcessIncomingMessage_RejectsInvalidPayloads(t *testing.T) {
 		{"missing room_id", mustJSON(t, map[string]any{"sender_id": "u", "content": "c"})},
 		{"missing sender_id", mustJSON(t, map[string]any{"room_id": "r", "content": "c"})},
 		{"missing content", mustJSON(t, map[string]any{"room_id": "r", "sender_id": "u"})},
+		{"missing id", mustJSON(t, map[string]any{"room_id": "r", "sender_id": "u", "content": "c"})},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -120,7 +123,7 @@ func TestProcessIncomingMessage_PropagatesPersistError(t *testing.T) {
 	svc := NewChatService(mr, &fakeRoomRepo{}, nil, zerolog.Nop())
 
 	data := mustJSON(t, map[string]any{
-		"id": "m1", "room_id": "r1", "sender_id": "u1", "content": "hi",
+		"msg_id": "m1", "room_id": "r1", "sender_id": "u1", "content": "hi",
 	})
 	if err := svc.ProcessIncomingMessage(context.Background(), data); err == nil {
 		t.Fatal("expected error propagated from repo")

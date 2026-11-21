@@ -58,10 +58,12 @@ func newTestChatService(roomType string, members []string) *ChatService {
 
 // BenchmarkProcessIncomingMessage is the critical hot path benchmark.
 // Target: <5ms p99. This benchmark exercises JSON unmarshal, validation,
-// ULID generation, mock persist, room lookup, and push envelope marshal.
+// mock persist, room lookup, and push envelope marshal. The id is assigned
+// upstream (by the gateway) as in production; the service no longer mints one.
 func BenchmarkProcessIncomingMessage(b *testing.B) {
 	svc := newTestChatService("group", []string{"user-1", "user-2", "user-3"})
 	msg := repository.Message{
+		ID:       "01HXYZ1234567890ABCDEFGHIJ",
 		RoomID:   "room-1",
 		SenderID: "user-1",
 		Type:     "text",
@@ -98,6 +100,7 @@ func BenchmarkProcessIncomingMessage_WithID(b *testing.B) {
 func BenchmarkProcessIncomingMessage_DirectRoom(b *testing.B) {
 	svc := newTestChatService("direct", []string{"user-1", "user-2"})
 	msg := repository.Message{
+		ID:       "01HXYZ1234567890ABCDEFGHIJ",
 		RoomID:   "room-1",
 		SenderID: "user-1",
 		Type:     "text",
@@ -113,6 +116,7 @@ func BenchmarkProcessIncomingMessage_DirectRoom(b *testing.B) {
 func BenchmarkProcessIncomingMessage_Parallel(b *testing.B) {
 	svc := newTestChatService("group", []string{"user-1", "user-2", "user-3"})
 	msg := repository.Message{
+		ID:       "01HXYZ1234567890ABCDEFGHIJ",
 		RoomID:   "room-1",
 		SenderID: "user-1",
 		Type:     "text",
