@@ -27,6 +27,9 @@ import (
 func main() {
 	cfg := config.Load()
 	log := logger.New("push-service", cfg.Service.Environment, cfg.Telemetry.LogLevel)
+	if err := cfg.Validate(); err != nil {
+		log.Fatal().Err(err).Msg("invalid configuration")
+	}
 	shutdownTrace, traceErr := tracing.InitTracer(context.Background(), "push-service", cfg.Telemetry.OTLPEndpoint, cfg.Telemetry.SampleRate)
 	if traceErr != nil {
 		log.Warn().Err(traceErr).Msg("tracing initialization failed")

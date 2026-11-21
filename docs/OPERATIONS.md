@@ -4,6 +4,23 @@ The default service images are Go. Rust presence/push remain experimental and do
 not implement the same complete delivery contract; do not run a second consumer
 implementation against the production durable names.
 
+## Secrets and environment (fail-closed)
+
+`ENVIRONMENT` selects how strictly secrets are enforced. Only `dev`,
+`development`, `local`, and `test` are development; **any other or unrecognized
+value (including a typo or an unset variable) is treated as production** and the
+service refuses to boot unless both of the following hold:
+
+- `JWT_SECRET` is set, is not the built-in default, and is at least 32 bytes.
+- `INTERNAL_AUTH_TOKEN` is set and is at least 32 bytes.
+
+A violation exits at startup with `invalid configuration` naming the offending
+variable. The dev-only token endpoint (`GET /api/v1/token`) and the `/proxy/*`
+service proxies are registered **only** when `ENVIRONMENT` is a development
+value, so a non-dev deploy never exposes them. Generate secrets with
+`openssl rand -base64 48` and supply them via the `megachat-secrets` Kubernetes
+Secret (or your secret manager); never commit real secrets.
+
 ## Migrations
 
 Run `go run ./cmd/migrate` before deploying services. `scripts/migrate.sh` and the

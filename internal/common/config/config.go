@@ -1,11 +1,20 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// defaultJWTSecret is the built-in placeholder JWT signing secret. It is only
+// permitted in a development environment; Validate rejects it everywhere else.
+const defaultJWTSecret = "change-me-in-production"
+
+// minSecretLen is the minimum accepted byte length for the JWT signing secret
+// and the internal service-to-service shared token outside development.
+const minSecretLen = 32
 
 type Config struct {
 	Service   ServiceConfig
@@ -191,7 +200,7 @@ func Load() *Config {
 			AccountLimit:      getEnvInt("AUTH_ACCOUNT_LIMIT", 10),
 			BcryptConcurrency: getEnvInt("AUTH_BCRYPT_CONCURRENCY", 8),
 			RateWindow:        getEnvDuration("AUTH_RATE_WINDOW", time.Minute),
-			JWTSecret:         getEnv("JWT_SECRET", "change-me-in-production"),
+			JWTSecret:         getEnv("JWT_SECRET", defaultJWTSecret),
 			JWTExpiry:         getEnvDuration("JWT_EXPIRY", 24*time.Hour),
 			RefreshExpiry:     getEnvDuration("JWT_REFRESH_EXPIRY", 7*24*time.Hour),
 			BCryptCost:        getEnvInt("BCRYPT_COST", 12),
@@ -203,6 +212,55 @@ func Load() *Config {
 			LogLevel:        getEnv("LOG_LEVEL", "info"),
 		},
 	}
+}
+
+// IsDevelopment reports whether the service runs in a trusted local/dev
+// environment where fail-open conveniences — the dev token endpoint, the dev
+// service proxies, an empty internal-auth secret, and the placeholder JWT
+// secret — are permitted. Only explicit development values qualify; any
+// unknown, empty, or misspelled ENVIRONMENT is treated as production so the
+// system fails closed rather than exposing dev-only surfaces by accident.
+func (c *Config) IsDevelopment() bool {
+	switch strings.ToLower(strings.TrimSpace(c.Service.Environment)) {
+	case "dev", "development", "local", "test":
+		return true
+	default:
+		return false
+	}
+}
+
+// Validate enforces fail-closed security invariants before a service starts.
+// In development it is a no-op. In any other environment it refuses to run with
+// a missing, default, or too-short JWT secret or internal-auth token, so a
+// misconfigured non-dev deploy fails to boot instead of running wide open.
+func (c *Config) Validate() error {
+	if c.IsDevelopment() {
+		return nil
+	}
+
+	var problems []string
+
+	switch s := c.Auth.JWTSecret; {
+	case s == "":
+		problems = append(problems, "JWT_SECRET must be set")
+	case s == defaultJWTSecret:
+		problems = append(problems, "JWT_SECRET must not be the built-in default value")
+	case len(s) < minSecretLen:
+		problems = append(problems, fmt.Sprintf("JWT_SECRET must be at least %d bytes (got %d)", minSecretLen, len(s)))
+	}
+
+	switch t := c.Service.InternalAuthToken; {
+	case t == "":
+		problems = append(problems, "INTERNAL_AUTH_TOKEN must be set")
+	case len(t) < minSecretLen:
+		problems = append(problems, fmt.Sprintf("INTERNAL_AUTH_TOKEN must be at least %d bytes (got %d)", minSecretLen, len(t)))
+	}
+
+	if len(problems) > 0 {
+		return fmt.Errorf("insecure configuration for ENVIRONMENT=%q: %s (set ENVIRONMENT=dev for local development)",
+			c.Service.Environment, strings.Join(problems, "; "))
+	}
+	return nil
 }
 
 func defaultServerID() string {

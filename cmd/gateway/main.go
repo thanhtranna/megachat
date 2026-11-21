@@ -35,6 +35,9 @@ var testuiHTML []byte
 func main() {
 	cfg := config.Load()
 	log := logger.New("gateway", cfg.Service.Environment, cfg.Telemetry.LogLevel)
+	if err := cfg.Validate(); err != nil {
+		log.Fatal().Err(err).Msg("invalid configuration")
+	}
 	shutdownTrace, traceErr := tracing.InitTracer(context.Background(), "gateway", cfg.Telemetry.OTLPEndpoint, cfg.Telemetry.SampleRate)
 	if traceErr != nil {
 		log.Warn().Err(traceErr).Msg("tracing initialization failed")
@@ -180,7 +183,7 @@ func main() {
 	mux.Handle("/api/v1/rooms/", authSvc.Middleware(http.StripPrefix("/api/v1", chatProxy)))
 
 	// ── Dev proxy: forward /proxy/{svc}/* to backend services (avoids CORS) ──
-	if cfg.Service.Environment != "production" {
+	if cfg.IsDevelopment() {
 		internalToken := cfg.Service.InternalAuthToken
 		for prefix, rawURL := range map[string]string{
 			"/proxy/chat/":     cfg.Gateway.ChatServiceURL,
@@ -202,8 +205,10 @@ func main() {
 		}
 	}
 
-	// Dev-only: generate a JWT token for testing (disabled in production).
-	if cfg.Service.Environment != "production" {
+	// Dev-only: mint a JWT for any user with no authentication. Registered ONLY
+	// in a development environment (IsDevelopment); any non-dev or unrecognized
+	// ENVIRONMENT leaves this route absent so it cannot be used for takeover.
+	if cfg.IsDevelopment() {
 		mux.HandleFunc("GET /api/v1/token", func(w http.ResponseWriter, r *http.Request) {
 			userID := r.URL.Query().Get("user_id")
 			username := r.URL.Query().Get("username")
