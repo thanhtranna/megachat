@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 
@@ -48,7 +49,13 @@ func (c *chatHTTPClient) CanAccess(ctx context.Context, roomID, userID string) (
 	if err != nil {
 		return false, err
 	}
-	defer func() { _ = resp.Body.Close() }()
+	// Drain (bounded) before close so the keep-alive connection returns to the
+	// pool; non-204 responses carry a small error body. This check runs on the
+	// WebSocket hot path, so connection reuse matters.
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		_ = resp.Body.Close()
+	}()
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
 		return false, nil
 	}
