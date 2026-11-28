@@ -5,7 +5,7 @@
 ARG SERVICE=gateway
 
 # Stage 1: Build
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 ARG SERVICE
 # TARGETARCH is provided automatically by BuildKit from --platform (or the build
