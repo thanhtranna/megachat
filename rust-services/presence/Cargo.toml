@@ -13,7 +13,7 @@ futures = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 axum = "0.7"
-dashmap = "5"
+dashmap = "6"
 bytes = "1"
 prost = "0.12"
 tonic = "0.11"
