@@ -1,5 +1,13 @@
 # MegaChat — Real-time Messaging Platform
 
+[![CI/CD](https://github.com/thanhtranna/megachat/actions/workflows/ci.yml/badge.svg)](https://github.com/thanhtranna/megachat/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/thanhtranna/megachat/branch/main/graph/badge.svg)](https://codecov.io/gh/thanhtranna/megachat)
+[![Go Report Card](https://goreportcard.com/badge/github.com/thanhtranna/megachat)](https://goreportcard.com/report/github.com/thanhtranna/megachat)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/thanhtranna/megachat)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Rust](https://img.shields.io/badge/rust-presence%20%7C%20push-orange?logo=rust)
+![Kubernetes](https://img.shields.io/badge/deploy-kubernetes-326ce5?logo=kubernetes&logoColor=white)
+
 A real-time messaging prototype targeting **50 million DAU** and **500K RPS**. Capacity and latency figures below are design targets, not verified production results.
 
 ## Reliability and API additions
@@ -542,6 +550,17 @@ docker compose -f deployments/docker/docker-compose.infra.yml ps
 docker compose -f deployments/docker/docker-compose.infra.yml restart <service>
 ```
 
+## Contributing
+
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for how to
+build, test, and submit changes, and please follow
+[Conventional Commits](https://www.conventionalcommits.org/).
+
+## Security
+
+Found a vulnerability? Please report it privately — see
+[SECURITY.md](SECURITY.md). Do not open a public issue.
+
 ## License
 
-MIT
+Licensed under the [MIT License](LICENSE).
