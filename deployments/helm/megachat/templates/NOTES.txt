@@ -1,0 +1,29 @@
+MegaChat has been deployed to namespace: {{ .Release.Namespace }}
+
+Services running:
+  • Envoy edge proxy  {{ if .Values.envoy.enabled }}(type: {{ .Values.envoy.service.type }}, port {{ .Values.envoy.service.port }}){{ else }}disabled{{ end }}
+  • Gateway          {{ .Values.gateway.replicaCount }} replicas → HPA max {{ .Values.gateway.hpa.maxReplicas }}
+  • Chat service     {{ .Values.chatService.replicaCount }} replicas → HPA max {{ .Values.chatService.hpa.maxReplicas }}
+  • Presence service {{ .Values.presenceService.replicaCount }} replicas → HPA max {{ .Values.presenceService.hpa.maxReplicas }}
+  • Push service     {{ .Values.pushService.replicaCount }} replicas → HPA max {{ .Values.pushService.hpa.maxReplicas }}
+
+{{- if .Values.envoy.enabled }}
+Get the public endpoint:
+  kubectl get svc envoy -n {{ .Release.Namespace }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+{{- else }}
+Get the gateway endpoint (direct):
+  kubectl get svc gateway -n {{ .Release.Namespace }}
+{{- end }}
+
+Test connectivity:
+  curl http://<ENDPOINT>/health
+  wscat -c "ws://<ENDPOINT>/ws?token=<JWT>"
+
+⚠  secrets.jwtSecret and secrets.internalAuthToken are set to placeholder values.
+   Override them before going to production:
+     --set secrets.jwtSecret=<strong-random>
+     --set secrets.internalAuthToken=<strong-random>
+   Or point to a pre-existing secret:
+     --set secrets.existingSecret=<secret-name>
+
+Docs: https://github.com/megachat/megachat

@@ -1,0 +1,18 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/megachat/megachat/internal/common/auth
+cpu: Apple M2 Pro
+BenchmarkValidateToken-10    	  280508	      4224 ns/op	    3376 B/op	      58 allocs/op
+BenchmarkValidateToken-10    	  293078	      4681 ns/op	    3376 B/op	      58 allocs/op
+BenchmarkValidateToken-10    	  295621	      4621 ns/op	    3376 B/op	      58 allocs/op
+PASS
+ok  	github.com/megachat/megachat/internal/common/auth	4.458s
+goos: darwin
+goarch: arm64
+pkg: github.com/megachat/megachat/internal/gateway/ws
+cpu: Apple M2 Pro
+BenchmarkHubRegisterUnregister-10    	 1017901	      1072 ns/op	    9112 B/op	      11 allocs/op
+BenchmarkHubRegisterUnregister-10    	 1000000	      1014 ns/op	    9112 B/op	      11 allocs/op
+BenchmarkHubRegisterUnregister-10    	 1000000	      1023 ns/op	    9112 B/op	      11 allocs/op
+PASS
+ok  	github.com/megachat/megachat/internal/gateway/ws	3.685s

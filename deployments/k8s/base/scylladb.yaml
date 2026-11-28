@@ -1,0 +1,119 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: scylladb
+  namespace: megachat
+  labels:
+    app: scylladb
+    tier: infra
+spec:
+  replicas: 6  # RF=3 across 6 nodes = good distribution
+  serviceName: scylladb
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels:
+      app: scylladb
+  template:
+    metadata:
+      labels:
+        app: scylladb
+        tier: infra
+    spec:
+      terminationGracePeriodSeconds: 120
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: scylladb
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: scylladb
+          image: scylladb/scylla:5.4
+          ports:
+            - containerPort: 9042
+              name: cql
+            - containerPort: 7000
+              name: intra-node
+            - containerPort: 7001
+              name: tls-intra
+            - containerPort: 9180
+              name: prometheus
+          args:
+            - --seeds=scylladb-0.scylladb-headless.megachat,scylladb-1.scylladb-headless.megachat
+            - --smp=4
+            - --memory=8G
+            - --overprovisioned=0
+            - --io-setup=1
+          resources:
+            requests:
+              cpu: "4"
+              memory: 12Gi
+            limits:
+              cpu: "8"
+              memory: 16Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/scylla
+          readinessProbe:
+            exec:
+              command: ["cqlsh", "-e", "SELECT now() FROM system.local"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["nodetool", "status"]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: io2  # High IOPS for ScyllaDB
+        resources:
+          requests:
+            storage: 500Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scylladb
+  namespace: megachat
+spec:
+  type: ClusterIP
+  selector:
+    app: scylladb
+  ports:
+    - name: cql
+      port: 9042
+    - name: prometheus
+      port: 9180
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scylladb-headless
+  namespace: megachat
+spec:
+  clusterIP: None
+  selector:
+    app: scylladb
+  ports:
+    - name: cql
+      port: 9042
+    - name: intra-node
+      port: 7000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: scylladb-pdb
+  namespace: megachat
+spec:
+  maxUnavailable: 1  # RF=3, can lose 1 node safely
+  selector:
+    matchLabels:
+      app: scylladb

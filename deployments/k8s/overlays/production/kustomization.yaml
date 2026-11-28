@@ -1,0 +1,43 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: megachat
+
+resources:
+  - ../../base
+
+patches:
+  # Increase gateway replicas for production
+  - target:
+      kind: Deployment
+      name: gateway
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 10
+  # Increase chat-service replicas
+  - target:
+      kind: Deployment
+      name: chat-service
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 5
+  # Increase push-service replicas
+  - target:
+      kind: Deployment
+      name: push-service
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 10
+
+images:
+  - name: megachat/gateway
+    newTag: production-latest
+  - name: megachat/chat-service
+    newTag: production-latest
+  - name: megachat/presence-service
+    newTag: production-latest
+  - name: megachat/push-service
+    newTag: production-latest

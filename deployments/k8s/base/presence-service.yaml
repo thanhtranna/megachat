@@ -1,0 +1,126 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: presence-service
+  namespace: megachat
+  labels:
+    app: presence-service
+    tier: core
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: presence-service
+  template:
+    metadata:
+      labels:
+        app: presence-service
+        tier: core
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9091"
+    spec:
+      terminationGracePeriodSeconds: 15
+      affinity:
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: DoNotSchedule
+            labelSelector:
+              matchLabels:
+                app: presence-service
+      containers:
+        - name: presence-service
+          image: megachat/presence-service:latest
+          ports:
+            - name: http
+              containerPort: 8082
+            - name: metrics
+              containerPort: 9091
+          env:
+            - name: OTEL_ENDPOINT
+              value: "otel-collector.monitoring:4317"
+            - name: OTEL_SAMPLE_RATE
+              value: "0.01"
+            - name: HTTP_PORT
+              value: "8082"
+            - name: SERVER_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NATS_URLS
+              valueFrom:
+                configMapKeyRef:
+                  name: megachat-config
+                  key: nats-urls
+            - name: REDIS_ADDRS
+              valueFrom:
+                configMapKeyRef:
+                  name: megachat-config
+                  key: redis-addrs
+            - name: RUST_LOG
+              value: "presence_service=info"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 2Gi   # 5M users * ~200 bytes ≈ 1GB
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            initialDelaySeconds: 2
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: presence-service
+  namespace: megachat
+spec:
+  type: ClusterIP
+  selector:
+    app: presence-service
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: presence-service-hpa
+  namespace: megachat
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: presence-service
+  minReplicas: 3
+  maxReplicas: 15
+  metrics:
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: presence-service-pdb
+  namespace: megachat
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: presence-service

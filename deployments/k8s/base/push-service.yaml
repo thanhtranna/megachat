@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: push-service
+  namespace: megachat
+  labels:
+    app: push-service
+    tier: delivery
+spec:
+  replicas: 5
+  selector:
+    matchLabels:
+      app: push-service
+  template:
+    metadata:
+      labels:
+        app: push-service
+        tier: delivery
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9091"
+    spec:
+      terminationGracePeriodSeconds: 30
+      affinity:
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: DoNotSchedule
+            labelSelector:
+              matchLabels:
+                app: push-service
+      containers:
+        - name: push-service
+          image: megachat/push-service:latest
+          ports:
+            - name: http
+              containerPort: 8083
+            - name: metrics
+              containerPort: 9091
+          env:
+            - name: OTEL_ENDPOINT
+              value: "otel-collector.monitoring:4317"
+            - name: OTEL_SAMPLE_RATE
+              value: "0.01"
+            - name: HTTP_PORT
+              value: "8083"
+            - name: PUSH_WORKERS
+              value: "64"
+            - name: NATS_URLS
+              valueFrom:
+                configMapKeyRef:
+                  name: megachat-config
+                  key: nats-urls
+            - name: RUST_LOG
+              value: "push_service=info"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 2Gi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            initialDelaySeconds: 2
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: push-service
+  namespace: megachat
+spec:
+  type: ClusterIP
+  selector:
+    app: push-service
+  ports:
+    - name: http
+      port: 8083
+      targetPort: 8083
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: push-service-hpa
+  namespace: megachat
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: push-service
+  minReplicas: 5
+  maxReplicas: 50
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 300
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: push-service-pdb
+  namespace: megachat
+spec:
+  minAvailable: 3
+  selector:
+    matchLabels:
+      app: push-service

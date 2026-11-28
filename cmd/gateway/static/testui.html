@@ -1,0 +1,2139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MegaChat</title>
+    <style>
+      :root {
+        --bg: #0d1117;
+        --surface: #161b22;
+        --surface2: #21262d;
+        --surface3: #2d333b;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --blue: #58a6ff;
+        --green: #3fb950;
+        --red: #f85149;
+        --yellow: #d29922;
+        --purple: #bc8cff;
+        --mono: "SF Mono", ui-monospace, "Fira Code", monospace;
+        --bubble-me: #1f6feb;
+        --bubble-other: #21262d;
+        --sidebar-w: 260px;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 14px;
+        height: 100vh;
+        display: flex;
+        overflow: hidden;
+      }
+
+      /* ── Auth Screen ── */
+      #auth-screen {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg);
+      }
+
+      .auth-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 36px 40px;
+        width: 380px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .auth-card h1 {
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--blue);
+        text-align: center;
+      }
+
+      .auth-tabs {
+        display: flex;
+        border-bottom: 1px solid var(--border);
+        gap: 0;
+      }
+
+      .auth-tab {
+        flex: 1;
+        padding: 10px;
+        background: none;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 500;
+        transition: all 0.15s;
+      }
+
+      .auth-tab.active {
+        color: var(--blue);
+        border-bottom-color: var(--blue);
+      }
+
+      .auth-form {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .form-group label {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .form-group input {
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        font-size: 14px;
+        padding: 9px 12px;
+        outline: none;
+        transition: border-color 0.15s;
+      }
+
+      .form-group input:focus {
+        border-color: var(--blue);
+      }
+
+      .btn {
+        padding: 9px 16px;
+        border-radius: 6px;
+        border: none;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+        transition:
+          opacity 0.15s,
+          transform 0.1s;
+      }
+
+      .btn:active {
+        transform: scale(0.98);
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--blue);
+        color: #fff;
+      }
+      .btn-primary:hover:not(:disabled) {
+        opacity: 0.88;
+      }
+
+      .btn-secondary {
+        background: var(--surface2);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--surface3);
+      }
+
+      .btn-danger {
+        background: var(--red);
+        color: #fff;
+      }
+      .btn-danger:hover:not(:disabled) {
+        opacity: 0.88;
+      }
+
+      .btn-sm {
+        padding: 5px 10px;
+        font-size: 12px;
+      }
+
+      .auth-error {
+        background: rgba(248, 81, 73, 0.12);
+        border: 1px solid rgba(248, 81, 73, 0.3);
+        border-radius: 6px;
+        color: var(--red);
+        font-size: 13px;
+        padding: 9px 12px;
+        display: none;
+      }
+
+      /* ── App Shell ── */
+      #app-screen {
+        width: 100%;
+        height: 100%;
+        display: none;
+        flex-direction: row;
+      }
+
+      /* ── Sidebar ── */
+      .sidebar {
+        width: var(--sidebar-w);
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+      }
+
+      .sidebar-header {
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .user-info {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+      }
+      .user-name {
+        font-weight: 600;
+        font-size: 14px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .user-id {
+        font-size: 11px;
+        color: var(--muted);
+        font-family: var(--mono);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .ws-badge {
+        font-size: 10px;
+        padding: 2px 7px;
+        border-radius: 10px;
+        font-weight: 600;
+        flex-shrink: 0;
+      }
+
+      .ws-badge.connected {
+        background: rgba(63, 185, 80, 0.15);
+        color: var(--green);
+      }
+      .ws-badge.disconnected {
+        background: rgba(248, 81, 73, 0.15);
+        color: var(--red);
+      }
+      .ws-badge.connecting {
+        background: rgba(210, 153, 34, 0.15);
+        color: var(--yellow);
+      }
+
+      .sidebar-section {
+        padding: 10px 16px 6px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .rooms-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 4px 8px;
+      }
+
+      .room-item {
+        padding: 8px 10px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition: background 0.1s;
+        min-width: 0;
+      }
+
+      .room-item:hover {
+        background: var(--surface2);
+      }
+      .room-item.active {
+        background: rgba(88, 166, 255, 0.1);
+        color: var(--blue);
+      }
+
+      .room-icon {
+        font-size: 15px;
+        flex-shrink: 0;
+      }
+      .room-name {
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+      }
+      .room-unread {
+        background: var(--blue);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 10px;
+        flex-shrink: 0;
+      }
+
+      .sidebar-footer {
+        padding: 12px 16px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        gap: 8px;
+      }
+
+      /* ── Main area ── */
+      .main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background: var(--bg);
+      }
+
+      /* ── Empty state ── */
+      .empty-state {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        color: var(--muted);
+      }
+
+      .empty-state-icon {
+        font-size: 48px;
+      }
+      .empty-state h2 {
+        font-size: 18px;
+        color: var(--text);
+      }
+      .empty-state p {
+        font-size: 13px;
+      }
+
+      /* ── Chat view ── */
+      .chat-view {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      .chat-header {
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+
+      .chat-header-info {
+        flex: 1;
+        min-width: 0;
+      }
+      .chat-title {
+        font-weight: 700;
+        font-size: 16px;
+      }
+      .chat-subtitle {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .chat-header-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      /* ── Messages ── */
+      .messages-area {
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        scroll-behavior: smooth;
+      }
+
+      .msg-group {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 10px;
+      }
+
+      .msg-group-header {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 4px;
+        padding-left: 44px;
+      }
+
+      .msg-sender {
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .msg-sender.me {
+        color: var(--blue);
+      }
+      .msg-time {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .msg-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+        padding: 1px 0;
+      }
+
+      .msg-avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 13px;
+        flex-shrink: 0;
+        align-self: flex-start;
+        margin-top: 2px;
+      }
+
+      .msg-avatar-spacer {
+        width: 32px;
+        flex-shrink: 0;
+      }
+
+      .msg-bubble {
+        max-width: 480px;
+        padding: 8px 12px;
+        border-radius: 12px;
+        font-size: 14px;
+        line-height: 1.5;
+        word-break: break-word;
+      }
+
+      .msg-bubble.me {
+        background: var(--bubble-me);
+        border-bottom-right-radius: 4px;
+        margin-left: auto;
+      }
+
+      .msg-bubble.other {
+        background: var(--bubble-other);
+        border-bottom-left-radius: 4px;
+      }
+
+      .msg-bubble.pending {
+        opacity: 0.6;
+      }
+
+      .msg-status {
+        font-size: 10px;
+        color: var(--muted);
+        margin-top: 2px;
+        text-align: right;
+      }
+
+      .msg-row.me {
+        flex-direction: row-reverse;
+      }
+      .msg-row.me .msg-bubble {
+        margin-left: auto;
+        margin-right: 0;
+      }
+
+      .msg-group.me .msg-group-header {
+        flex-direction: row-reverse;
+        padding-left: 0;
+        padding-right: 44px;
+      }
+      .msg-group.me .msg-sender {
+        color: var(--blue);
+      }
+
+      .typing-indicator {
+        font-size: 12px;
+        color: var(--muted);
+        font-style: italic;
+        padding: 4px 20px;
+        min-height: 22px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .typing-dots {
+        display: inline-flex;
+        gap: 3px;
+        align-items: center;
+      }
+
+      .typing-dots span {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--muted);
+        animation: typing-bounce 1.2s infinite ease-in-out;
+      }
+
+      .typing-dots span:nth-child(2) {
+        animation-delay: 0.2s;
+      }
+      .typing-dots span:nth-child(3) {
+        animation-delay: 0.4s;
+      }
+
+      @keyframes typing-bounce {
+        0%,
+        60%,
+        100% {
+          transform: translateY(0);
+          opacity: 0.4;
+        }
+        30% {
+          transform: translateY(-4px);
+          opacity: 1;
+        }
+      }
+
+      /* ── Composer ── */
+      .composer {
+        padding: 12px 20px;
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+        display: flex;
+        gap: 10px;
+        align-items: flex-end;
+        flex-shrink: 0;
+      }
+
+      .composer-input {
+        flex: 1;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        color: var(--text);
+        font-size: 14px;
+        padding: 10px 14px;
+        outline: none;
+        resize: none;
+        max-height: 150px;
+        overflow-y: auto;
+        font-family: inherit;
+        line-height: 1.5;
+        transition: border-color 0.15s;
+      }
+
+      .composer-input:focus {
+        border-color: var(--blue);
+      }
+
+      .send-btn {
+        background: var(--blue);
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        width: 38px;
+        height: 38px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: opacity 0.15s;
+      }
+
+      .send-btn:hover {
+        opacity: 0.85;
+      }
+      .send-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      /* ── Modal ── */
+      .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 100;
+        display: none;
+      }
+
+      .modal-overlay.open {
+        display: flex;
+      }
+
+      .modal {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 28px 32px;
+        width: 420px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .modal h2 {
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .modal-footer {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        margin-top: 4px;
+      }
+
+      /* ── Toast ── */
+      #toast {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 11px 16px;
+        font-size: 13px;
+        z-index: 200;
+        display: none;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+        max-width: 320px;
+      }
+
+      #toast.success {
+        border-left: 3px solid var(--green);
+      }
+      #toast.error {
+        border-left: 3px solid var(--red);
+      }
+
+      /* scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--surface3);
+        border-radius: 3px;
+      }
+
+      /* ── Members panel ── */
+      .members-panel {
+        width: 220px;
+        background: var(--surface);
+        border-left: 1px solid var(--border);
+        display: none;
+        flex-direction: column;
+        flex-shrink: 0;
+      }
+
+      .members-panel.open {
+        display: flex;
+      }
+      .members-panel-header {
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border);
+        font-weight: 600;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .members-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 8px;
+      }
+
+      .member-item {
+        padding: 6px 10px;
+        border-radius: 6px;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .member-avatar {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+
+      .system-msg {
+        text-align: center;
+        font-size: 12px;
+        color: var(--muted);
+        padding: 6px 0;
+        font-style: italic;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ════════════════ AUTH SCREEN ════════════════ -->
+    <div id="auth-screen">
+      <div class="auth-card">
+        <h1>💬 MegaChat</h1>
+
+        <div class="auth-tabs">
+          <button class="auth-tab active" onclick="switchTab('login')">
+            Sign In
+          </button>
+          <button class="auth-tab" onclick="switchTab('register')">
+            Create Account
+          </button>
+        </div>
+
+        <!-- Login form -->
+        <form id="login-form" class="auth-form" onsubmit="handleLogin(event)">
+          <div class="auth-error" id="login-error"></div>
+          <div class="form-group">
+            <label>Username</label>
+            <input
+              id="login-username"
+              type="text"
+              placeholder="Enter username"
+              autocomplete="username"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input
+              id="login-password"
+              type="password"
+              placeholder="Enter password"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+          <button class="btn btn-primary" type="submit" id="login-btn">
+            Sign In
+          </button>
+        </form>
+
+        <!-- Register form -->
+        <form
+          id="register-form"
+          class="auth-form"
+          style="display: none"
+          onsubmit="handleRegister(event)"
+        >
+          <div class="auth-error" id="register-error"></div>
+          <div class="form-group">
+            <label>Username</label>
+            <input
+              id="reg-username"
+              type="text"
+              placeholder="Choose a username"
+              autocomplete="username"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>Display Name (optional)</label>
+            <input
+              id="reg-display"
+              type="text"
+              placeholder="Your name"
+              autocomplete="name"
+            />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input
+              id="reg-password"
+              type="password"
+              placeholder="At least 8 characters"
+              autocomplete="new-password"
+              required
+            />
+          </div>
+          <button class="btn btn-primary" type="submit" id="register-btn">
+            Create Account
+          </button>
+        </form>
+
+        <div style="font-size: 12px; color: var(--muted); text-align: center">
+          Connecting to
+          <span id="gw-url-display" style="color: var(--blue)"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════ APP SCREEN ════════════════ -->
+    <div id="app-screen">
+      <!-- Sidebar -->
+      <div class="sidebar">
+        <div class="sidebar-header">
+          <div class="user-info">
+            <div class="user-name" id="sidebar-username">—</div>
+            <div class="user-id" id="sidebar-userid">—</div>
+          </div>
+          <span class="ws-badge disconnected" id="ws-badge">●</span>
+        </div>
+
+        <div class="sidebar-section">
+          Rooms
+          <button
+            class="btn btn-secondary btn-sm"
+            onclick="openCreateRoomModal()"
+            title="Create room"
+          >
+            ＋
+          </button>
+        </div>
+
+        <div class="rooms-list" id="rooms-list">
+          <div style="padding: 12px 8px; color: var(--muted); font-size: 12px">
+            No rooms yet. Create one!
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <button
+            class="btn btn-secondary btn-sm"
+            onclick="openJoinRoomModal()"
+            style="flex: 1"
+          >
+            Join Room
+          </button>
+          <button class="btn btn-danger btn-sm" onclick="logout()">
+            Sign Out
+          </button>
+        </div>
+      </div>
+
+      <!-- Main -->
+      <div class="main" id="main-area">
+        <div class="empty-state" id="empty-state">
+          <div class="empty-state-icon">💬</div>
+          <h2>Welcome to MegaChat</h2>
+          <p>Select a room from the sidebar or create a new one.</p>
+          <div style="display: flex; gap: 10px; margin-top: 8px">
+            <button class="btn btn-primary" onclick="openCreateRoomModal()">
+              Create Room
+            </button>
+            <button class="btn btn-secondary" onclick="openJoinRoomModal()">
+              Join Room
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Members panel (hidden by default) -->
+      <div class="members-panel" id="members-panel">
+        <div class="members-panel-header">
+          Members
+          <button
+            onclick="toggleMembers()"
+            style="
+              background: none;
+              border: none;
+              color: var(--muted);
+              cursor: pointer;
+              font-size: 16px;
+            "
+          >
+            ✕
+          </button>
+        </div>
+        <div class="members-list" id="members-list"></div>
+        <div style="padding: 10px; border-top: 1px solid var(--border)">
+          <button
+            class="btn btn-secondary btn-sm"
+            style="width: 100%"
+            onclick="openAddMemberModal()"
+          >
+            + Add Member
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════ MODALS ════════════════ -->
+
+    <!-- Create Room -->
+    <div class="modal-overlay" id="create-room-modal">
+      <div class="modal">
+        <h2>Create Room</h2>
+        <form class="auth-form" onsubmit="handleCreateRoom(event)">
+          <div class="auth-error" id="create-room-error"></div>
+          <div class="form-group">
+            <label>Room Name</label>
+            <input
+              id="cr-name"
+              type="text"
+              placeholder="e.g. general"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>Type</label>
+            <select
+              id="cr-type"
+              style="
+                background: var(--surface2);
+                border: 1px solid var(--border);
+                border-radius: 6px;
+                color: var(--text);
+                font-size: 14px;
+                padding: 9px 12px;
+                outline: none;
+              "
+            >
+              <option value="group">Group</option>
+              <option value="direct">Direct</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Initial Members (comma-separated user IDs, optional)</label>
+            <input
+              id="cr-members"
+              type="text"
+              placeholder="user_id1, user_id2, ..."
+            />
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="closeModal('create-room-modal')"
+            >
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary">Create</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Join Room -->
+    <div class="modal-overlay" id="join-room-modal">
+      <div class="modal">
+        <h2>Join Room</h2>
+        <form class="auth-form" onsubmit="handleJoinRoom(event)">
+          <div class="auth-error" id="join-room-error"></div>
+          <div class="form-group">
+            <label>Room ID</label>
+            <input
+              id="jr-room-id"
+              type="text"
+              placeholder="Paste the room ID"
+              required
+            />
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="closeModal('join-room-modal')"
+            >
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary">Join</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Add Member -->
+    <div class="modal-overlay" id="add-member-modal">
+      <div class="modal">
+        <h2>Add Member</h2>
+        <form class="auth-form" onsubmit="handleAddMember(event)">
+          <div class="auth-error" id="add-member-error"></div>
+          <div class="form-group">
+            <label>User ID</label>
+            <input
+              id="am-user-id"
+              type="text"
+              placeholder="Enter the user's ID"
+              required
+            />
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="closeModal('add-member-modal')"
+            >
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary">Add</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast"></div>
+
+    <script>
+      // ════════════════════════════════════════════════════
+      // Config
+      // ════════════════════════════════════════════════════
+      const GW = window.location.origin;
+
+      // ════════════════════════════════════════════════════
+      // State
+      // ════════════════════════════════════════════════════
+      let refreshing = null;
+      let state = {
+        token: null,
+        refreshToken: null,
+        expiresAt: 0,
+        userId: null,
+        username: null,
+        displayName: null,
+        ws: null,
+        wsStatus: "disconnected",
+        rooms: {}, // roomId -> room object
+        activeRoomId: null,
+        syncCursors: {},
+        syncing: {},
+        messages: {}, // roomId -> [{...}]
+        members: {}, // roomId -> [userId]
+        unread: {}, // roomId -> count
+        typingUsers: {}, // roomId -> { userId: timer }
+        reconnectTimer: null,
+        reconnectDelay: 1000,
+      };
+
+      // ════════════════════════════════════════════════════
+      // Init
+      // ════════════════════════════════════════════════════
+      document.getElementById("gw-url-display").textContent = GW;
+
+      // Try to restore session
+      (() => {
+        const saved = sessionStorage.getItem("mc_session");
+        if (saved) {
+          try {
+            const s = JSON.parse(saved);
+            state.token = s.token;
+            state.refreshToken = s.refreshToken;
+            state.expiresAt = s.expiresAt || 0;
+            state.userId = s.userId;
+            state.username = s.username;
+            state.displayName = s.displayName;
+            showApp();
+            loadRooms().then(() => connectWS());
+          } catch {}
+        }
+      })();
+
+      // ════════════════════════════════════════════════════
+      // Auth
+      // ════════════════════════════════════════════════════
+      function switchTab(tab) {
+        document
+          .querySelectorAll(".auth-tab")
+          .forEach((t, i) =>
+            t.classList.toggle("active", (i === 0) === (tab === "login")),
+          );
+        document.getElementById("login-form").style.display =
+          tab === "login" ? "flex" : "none";
+        document.getElementById("register-form").style.display =
+          tab === "register" ? "flex" : "none";
+      }
+
+      async function handleLogin(e) {
+        e.preventDefault();
+        const username = document.getElementById("login-username").value.trim();
+        const password = document.getElementById("login-password").value;
+        const btn = document.getElementById("login-btn");
+        const errEl = document.getElementById("login-error");
+        errEl.style.display = "none";
+        btn.disabled = true;
+        btn.textContent = "Signing in…";
+        try {
+          const res = await api(
+            "POST",
+            "/api/v1/auth/login",
+            { username, password },
+            false,
+          );
+          applySession(res);
+          showApp();
+          await loadRooms();
+          connectWS();
+        } catch (err) {
+          errEl.textContent = err.message || "Login failed";
+          errEl.style.display = "block";
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Sign In";
+        }
+      }
+
+      async function handleRegister(e) {
+        e.preventDefault();
+        const username = document.getElementById("reg-username").value.trim();
+        const display_name = document
+          .getElementById("reg-display")
+          .value.trim();
+        const password = document.getElementById("reg-password").value;
+        const btn = document.getElementById("register-btn");
+        const errEl = document.getElementById("register-error");
+        errEl.style.display = "none";
+        btn.disabled = true;
+        btn.textContent = "Creating account…";
+        try {
+          const res = await api(
+            "POST",
+            "/api/v1/auth/register",
+            { username, display_name, password },
+            false,
+          );
+          applySession(res);
+          showApp();
+          await loadRooms();
+          connectWS();
+        } catch (err) {
+          errEl.textContent = err.message || "Registration failed";
+          errEl.style.display = "block";
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Create Account";
+        }
+      }
+
+      function applySession(res) {
+        state.token = res.access_token;
+        state.refreshToken = res.refresh_token;
+        state.expiresAt = res.expires_at;
+        state.userId = res.user_id;
+        state.username = res.username;
+        state.displayName = res.display_name || res.username;
+        sessionStorage.setItem(
+          "mc_session",
+          JSON.stringify({
+            token: state.token,
+            refreshToken: state.refreshToken,
+            expiresAt: state.expiresAt,
+            userId: state.userId,
+            username: state.username,
+            displayName: state.displayName,
+          }),
+        );
+      }
+
+      function showApp() {
+        document.getElementById("auth-screen").style.display = "none";
+        document.getElementById("app-screen").style.display = "flex";
+        document.getElementById("sidebar-username").textContent =
+          state.displayName || state.username;
+        document.getElementById("sidebar-userid").textContent = state.userId;
+      }
+
+      async function logout() {
+        try { await api("POST", "/api/v1/auth/logout"); }
+        catch (err) { toast("Logout failed: " + err.message, "error"); return; }
+        clearSession();
+      }
+
+      function clearSession() {
+        if (state.ws) {
+          state.ws.close();
+          state.ws = null;
+        }
+        clearTimeout(state.reconnectTimer);
+        sessionStorage.removeItem("mc_session");
+        Object.assign(state, {
+          token: null,
+        refreshToken: null,
+        expiresAt: 0,
+          userId: null,
+          username: null,
+          displayName: null,
+          rooms: {},
+          activeRoomId: null,
+          messages: {},
+          syncCursors: {},
+          syncing: {},
+          members: {},
+          unread: {},
+          typingUsers: {},
+          wsStatus: "disconnected",
+        });
+        document.getElementById("app-screen").style.display = "none";
+        document.getElementById("auth-screen").style.display = "flex";
+        document.getElementById("rooms-list").innerHTML =
+          '<div style="padding:12px 8px;color:var(--muted);font-size:12px">No rooms yet. Create one!</div>';
+        renderMainArea();
+      }
+
+      // ════════════════════════════════════════════════════
+      // WebSocket
+      // ════════════════════════════════════════════════════
+      async function connectWS() {
+        if (state.ws && state.ws.readyState < 2) return;
+        try { await ensureSession(); } catch { clearSession(); return; }
+        if (!state.token || (state.ws && state.ws.readyState < 2)) return;
+        setWsBadge("connecting");
+        const wsProto = location.protocol === "https:" ? "wss" : "ws";
+        const ws = new WebSocket(
+          `${wsProto}://${location.host}/ws?token=${state.token}`,
+        );
+        state.ws = ws;
+
+        ws.onopen = () => {
+          state.reconnectDelay = 1000;
+          setWsBadge("connected");
+          // Re-join active rooms after reconnect
+          Object.keys(state.rooms).forEach((roomId) =>
+            wsSend({ type: "join_room", payload: { room_id: roomId } }),
+          );
+          Object.keys(state.rooms).forEach((roomId) => {
+            syncRoom(roomId).catch((err) => toast(err.message, "error"));
+            (state.messages[roomId] || []).filter((m) => m._pending).forEach((m) =>
+              wsSend({type:"send_message", payload:{msg_id:m.msg_id,room_id:roomId,content:m.content,type:m.type}}));
+          });
+          toast("Connected", "success");
+        };
+
+        ws.onmessage = (e) => {
+          try {
+            // Server may batch multiple newline-delimited JSON objects
+            e.data
+              .split("\n")
+              .filter(Boolean)
+              .forEach((line) => {
+                const msg = JSON.parse(line);
+                handleServerMessage(msg);
+              });
+          } catch {}
+        };
+
+        ws.onclose = () => {
+          setWsBadge("disconnected");
+          scheduleReconnect();
+        };
+
+        ws.onerror = () => {
+          setWsBadge("disconnected");
+        };
+      }
+
+      function scheduleReconnect() {
+        if (!state.token) return;
+        clearTimeout(state.reconnectTimer);
+        state.reconnectTimer = setTimeout(() => {
+          state.reconnectDelay = Math.min(state.reconnectDelay * 1.5, 30000);
+          connectWS();
+        }, state.reconnectDelay);
+      }
+
+      function wsSend(obj) {
+        if (state.ws && state.ws.readyState === 1) {
+          state.ws.send(JSON.stringify(obj));
+        }
+      }
+
+      function setWsBadge(status) {
+        state.wsStatus = status;
+        const el = document.getElementById("ws-badge");
+        el.className = `ws-badge ${status}`;
+        el.textContent =
+          status === "connected"
+            ? "● online"
+            : status === "connecting"
+              ? "● …"
+              : "● offline";
+      }
+
+      // ════════════════════════════════════════════════════
+      // Server message handling
+      // ════════════════════════════════════════════════════
+      function handleServerMessage(msg) {
+        switch (msg.type) {
+          case "message":
+            onIncomingMessage(msg.payload);
+            break;
+          case "ack":
+            onAckMessage(msg.payload);
+            break;
+          case "typing":
+            onTypingEvent(msg.payload);
+            break;
+          case "presence":
+            // Could show presence dots — not rendered for now
+            break;
+          case "member_joined":
+            onMemberJoined(msg.payload);
+            break;
+          case "member_left":
+            onMemberLeft(msg.payload);
+            break;
+          case "error":
+            toast(msg.payload?.message || "Server error", "error");
+            break;
+          case "pong":
+            break;
+        }
+      }
+
+      function onAckMessage(payload) {
+        const clientMsgId = payload?.client_msg_id;
+        const serverMsgId = payload?.message_id || payload?.msg_id;
+        if (!clientMsgId || !serverMsgId) return;
+        for (const roomId of Object.keys(state.messages)) {
+          if (state.messages[roomId].some((m) => m.msg_id === clientMsgId)) {
+            confirmPendingMessage(
+              roomId,
+              clientMsgId,
+              serverMsgId,
+              payload.timestamp_ms,
+            );
+            return;
+          }
+        }
+      }
+
+      function onIncomingMessage(payload) {
+        const roomId = payload.room_id;
+        if (!state.messages[roomId]) state.messages[roomId] = [];
+
+        // Messages from another device also belong in this device’s history.
+
+        // Deduplicate by id
+        if (state.messages[roomId].some((m) => m.msg_id === payload.msg_id))
+          return;
+
+        state.messages[roomId].push(payload);
+        syncRoom(roomId).catch((err) => console.warn("Catch-up failed", err.message));
+        state.messages[roomId].sort((a, b) => a.timestamp_ms - b.timestamp_ms);
+
+        if (roomId === state.activeRoomId) {
+          appendMessage(payload);
+          scrollToBottom();
+        } else {
+          state.unread[roomId] = (state.unread[roomId] || 0) + 1;
+          renderRoomsList();
+          if (payload.sender_id !== state.userId) {
+            toast(
+              `New message in #${state.rooms[roomId]?.name || roomId}`,
+              "success",
+            );
+          }
+        }
+      }
+
+      function onMemberJoined(payload) {
+        const { room_id, user_id, username } = payload;
+        if (!room_id || !user_id) return;
+        const list = state.members[room_id] || [];
+        if (!list.includes(user_id)) {
+          state.members[room_id] = [...list, user_id];
+        }
+        if (room_id === state.activeRoomId) {
+          renderMembersPanel(room_id);
+          appendSystemMessage(`${username || user_id} joined the room`);
+        }
+      }
+
+      function onMemberLeft(payload) {
+        const { room_id, user_id, username } = payload;
+        if (!room_id || !user_id) return;
+        const list = state.members[room_id] || [];
+        state.members[room_id] = list.filter((id) => id !== user_id);
+        if (state.typingUsers[room_id]?.[user_id]) {
+          clearTimeout(state.typingUsers[room_id][user_id].timer);
+          delete state.typingUsers[room_id][user_id];
+          renderTyping(room_id);
+        }
+        if (room_id === state.activeRoomId) {
+          renderMembersPanel(room_id);
+          appendSystemMessage(`${username || user_id} left the room`);
+        }
+      }
+
+      function appendSystemMessage(text) {
+        const area = document.getElementById("messages-area");
+        if (!area) return;
+        const empty = area.querySelector(".system-msg");
+        if (empty && empty.textContent.includes("No messages")) empty.remove();
+        const div = document.createElement("div");
+        div.className = "system-msg";
+        div.textContent = text;
+        area.appendChild(div);
+        scrollToBottom();
+      }
+
+      function onTypingEvent(payload) {
+        const { room_id, user_id, username } = payload;
+        if (user_id === state.userId) return;
+        if (!state.typingUsers[room_id]) state.typingUsers[room_id] = {};
+        const existing = state.typingUsers[room_id][user_id];
+        if (existing) clearTimeout(existing.timer);
+        const entry = { name: username || user_id, timer: null };
+        entry.timer = setTimeout(() => {
+          delete state.typingUsers[room_id][user_id];
+          renderTyping(room_id);
+        }, 3000);
+        state.typingUsers[room_id][user_id] = entry;
+        renderTyping(room_id);
+      }
+
+      function renderTyping(roomId) {
+        if (roomId !== state.activeRoomId) return;
+        const el = document.getElementById("typing-indicator");
+        if (!el) return;
+        const names = Object.values(state.typingUsers[roomId] || {})
+          .map((t) => t.name || "")
+          .filter(Boolean);
+        if (names.length === 0) {
+          el.innerHTML = "";
+          return;
+        }
+        const label =
+          names.length === 1
+            ? `${esc(names[0])} is typing`
+            : `${names.slice(0, -1).map(esc).join(", ")} and ${esc(names.at(-1))} are typing`;
+        el.innerHTML = `<span>${label}</span><span class="typing-dots"><span></span><span></span><span></span></span>`;
+      }
+
+      // ════════════════════════════════════════════════════
+      // Rooms
+      // ════════════════════════════════════════════════════
+      async function loadRooms() {
+        // Chat service exposes rooms the user is in — we fetch by user membership
+        // via the proxy. If no rooms, we just show empty state.
+        try {
+          // Try to load rooms from a user-rooms endpoint; backend may not expose one,
+          // so we silently skip.
+          const res = await api(
+            "GET",
+            `/api/v1/rooms`,
+          );
+          const rooms = res?.rooms || res || [];
+          if (Array.isArray(rooms)) {
+            rooms.forEach((r) => {
+              state.rooms[r.room_id] = r;
+              state.messages[r.room_id] = state.messages[r.room_id] || [];
+            });
+          }
+        } catch {
+          // Endpoint may not exist — that's fine
+        }
+        renderRoomsList();
+      }
+
+      function renderRoomsList() {
+        const el = document.getElementById("rooms-list");
+        const roomIds = Object.keys(state.rooms);
+        if (roomIds.length === 0) {
+          el.innerHTML =
+            '<div style="padding:12px 8px;color:var(--muted);font-size:12px">No rooms yet. Create one!</div>';
+          return;
+        }
+        el.innerHTML = roomIds
+          .map((id) => {
+            const r = state.rooms[id];
+            const unread = state.unread[id] || 0;
+            const icon = r.type === "direct" ? "👤" : "💬";
+            const active = id === state.activeRoomId ? " active" : "";
+            return `<div class="room-item${active}" onclick="openRoom('${id}')">
+          <span class="room-icon">${icon}</span>
+          <span class="room-name">${esc(r.name || r.room_id)}</span>
+          ${unread > 0 ? `<span class="room-unread">${unread}</span>` : ""}
+        </div>`;
+          })
+          .join("");
+      }
+
+      async function openRoom(roomId) {
+        state.activeRoomId = roomId;
+        state.unread[roomId] = 0;
+        renderRoomsList();
+
+        // Join via WebSocket
+        wsSend({ type: "join_room", payload: { room_id: roomId } });
+
+        // Load history if empty
+        if (!state.messages[roomId] || state.messages[roomId].length === 0) {
+          await loadHistory(roomId);
+        }
+
+        // Reconcile missed live events before marking this room read.
+        await syncRoom(roomId);
+        // Load members
+        await loadMembers(roomId);
+
+        renderChatView(roomId);
+        const latest = (state.messages[roomId] || []).filter((m) => !m._pending).sort((a,b) => (a.sequence || 0) - (b.sequence || 0)).at(-1)?.msg_id;
+        if (latest && document.visibilityState === "visible") receipt(roomId, latest, "read");
+      }
+
+      async function loadHistory(roomId, beforeId, strict = false) {
+        try {
+          let url = `/api/v1/rooms/${roomId}/messages?limit=50`;
+          if (beforeId) url += `&before_id=${beforeId}`;
+          const res = await api("GET", url);
+          const msgs = res.messages || [];
+          if (!state.messages[roomId]) state.messages[roomId] = [];
+          msgs.forEach((m) => {
+            if (!state.messages[roomId].some((x) => x.msg_id === m.msg_id)) {
+              state.messages[roomId].unshift(m);
+            }
+          });
+          state.messages[roomId].sort(
+            (a, b) => a.timestamp_ms - b.timestamp_ms,
+          );
+          return res.has_more;
+        } catch (err) {
+          if (strict) throw err;
+          return false;
+        }
+      }
+
+      async function loadMembers(roomId) {
+        try {
+          const res = await api("GET", `/api/v1/rooms/${roomId}`);
+          if (res && res.member_ids) {
+            state.members[roomId] = res.member_ids;
+            if (!state.rooms[roomId]) state.rooms[roomId] = res;
+            else Object.assign(state.rooms[roomId], res);
+          }
+        } catch {}
+      }
+
+      // ════════════════════════════════════════════════════
+      // Chat View Rendering
+      // ════════════════════════════════════════════════════
+      function renderChatView(roomId) {
+        const room = state.rooms[roomId] || { name: roomId, type: "group" };
+        const main = document.getElementById("main-area");
+        main.innerHTML = `
+        <div class="chat-view">
+          <div class="chat-header">
+            <div class="chat-header-info">
+              <div class="chat-title">${esc(room.name || roomId)}</div>
+              <div class="chat-subtitle" id="room-subtitle">Room ID: ${roomId}</div>
+            </div>
+            <div class="chat-header-actions">
+              <button class="btn btn-secondary btn-sm" onclick="copyRoomId('${roomId}')">Copy ID</button>
+              <button class="btn btn-secondary btn-sm" onclick="toggleMembers()">Members</button>
+              <button class="btn btn-danger btn-sm" onclick="handleLeaveRoom('${roomId}')">Leave</button>
+            </div>
+          </div>
+          <div class="messages-area" id="messages-area"></div>
+          <div class="typing-indicator" id="typing-indicator"></div>
+          <div class="composer">
+            <textarea class="composer-input" id="composer-input"
+              placeholder="Message #${esc(room.name || roomId)}…"
+              rows="1"
+              onkeydown="onComposerKeydown(event, '${roomId}')"
+              oninput="onComposerInput(this, '${roomId}')"></textarea>
+            <button class="send-btn" onclick="sendMessage('${roomId}')" title="Send">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      `;
+        renderMessages(roomId);
+        scrollToBottom();
+        renderMembersPanel(roomId);
+        document.getElementById("composer-input").focus();
+      }
+
+      function renderMessages(roomId) {
+        const area = document.getElementById("messages-area");
+        if (!area) return;
+        const msgs = state.messages[roomId] || [];
+        if (msgs.length === 0) {
+          area.innerHTML =
+            '<div class="system-msg" style="margin-top:auto">No messages yet. Say hello! 👋</div>';
+          return;
+        }
+        area.innerHTML = "";
+
+        let lastSender = null;
+        let currentGroup = null;
+
+        msgs.forEach((msg) => {
+          const isMe = msg.sender_id === state.userId;
+          const senderName = msg.username || msg.sender_id;
+          const time = new Date(msg.timestamp_ms).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+
+          if (msg.sender_id !== lastSender) {
+            currentGroup = document.createElement("div");
+            currentGroup.className = `msg-group${isMe ? " me" : ""}`;
+            currentGroup.dataset.sender = msg.sender_id;
+
+            const header = document.createElement("div");
+            header.className = "msg-group-header";
+            header.innerHTML = `<span class="msg-sender${isMe ? " me" : ""}">${esc(senderName)}</span><span class="msg-time">${time}</span>`;
+            currentGroup.appendChild(header);
+            area.appendChild(currentGroup);
+            lastSender = msg.sender_id;
+          }
+
+          currentGroup.appendChild(buildMessageRow(msg, isMe, senderName));
+        });
+      }
+
+      function buildMessageRow(msg, isMe, senderName) {
+        const row = document.createElement("div");
+        row.className = `msg-row${isMe ? " me" : ""}`;
+        row.dataset.msgId = msg.msg_id;
+        if (msg._pending) row.dataset.pending = "1";
+
+        if (!isMe) {
+          const avatar = document.createElement("div");
+          avatar.className = "msg-avatar";
+          avatar.style.background = avatarColor(msg.sender_id);
+          avatar.textContent = (senderName[0] || "?").toUpperCase();
+          row.appendChild(avatar);
+        } else {
+          const spacer = document.createElement("div");
+          spacer.className = "msg-avatar-spacer";
+          row.appendChild(spacer);
+        }
+
+        const bubble = document.createElement("div");
+        bubble.className = `msg-bubble${isMe ? " me" : " other"}${msg._pending ? " pending" : ""}`;
+        bubble.textContent = msg.content;
+        row.appendChild(bubble);
+
+        return row;
+      }
+
+      function appendMessage(msg) {
+        const area = document.getElementById("messages-area");
+        if (!area) return;
+
+        const empty = area.querySelector(".system-msg");
+        if (empty) empty.remove();
+
+        const isMe = msg.sender_id === state.userId;
+        const senderName = msg.username || msg.sender_id;
+        const time = new Date(msg.timestamp_ms).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+
+        const lastGroup = area.querySelector(".msg-group:last-child");
+        let group;
+        if (lastGroup?.dataset.sender === msg.sender_id) {
+          group = lastGroup;
+        } else {
+          group = document.createElement("div");
+          group.className = `msg-group${isMe ? " me" : ""}`;
+          group.dataset.sender = msg.sender_id;
+
+          const header = document.createElement("div");
+          header.className = "msg-group-header";
+          header.innerHTML = `<span class="msg-sender${isMe ? " me" : ""}">${esc(senderName)}</span><span class="msg-time">${time}</span>`;
+          group.appendChild(header);
+          area.appendChild(group);
+        }
+
+        group.appendChild(buildMessageRow(msg, isMe, senderName));
+      }
+
+      function confirmPendingMessage(
+        roomId,
+        clientMsgId,
+        serverMsgId,
+        serverTimestamp,
+      ) {
+        const list = state.messages[roomId];
+        if (!list) return;
+        const msg = list.find((m) => m.msg_id === clientMsgId);
+        if (!msg) return;
+        msg.msg_id = serverMsgId;
+        msg._pending = false;
+        if (serverTimestamp) msg.timestamp_ms = serverTimestamp;
+
+        if (roomId !== state.activeRoomId) return;
+        const row = document.querySelector(
+          `#messages-area .msg-row[data-msg-id="${clientMsgId}"]`,
+        );
+        if (!row) return;
+        row.dataset.msgId = serverMsgId;
+        delete row.dataset.pending;
+        row.querySelector(".msg-bubble")?.classList.remove("pending");
+      }
+
+      function genClientMsgId() {
+        return (
+          "c-" +
+          Date.now().toString(36) +
+          "-" +
+          Math.random().toString(36).slice(2, 8)
+        );
+      }
+
+      function renderMembersPanel(roomId) {
+        const list = document.getElementById("members-list");
+        if (!list) return;
+        const members = state.members[roomId] || [];
+        if (members.length === 0) {
+          list.innerHTML =
+            '<div style="padding:12px;color:var(--muted);font-size:12px">No members loaded</div>';
+          return;
+        }
+        list.innerHTML = members
+          .map((uid) => {
+            const label = uid === state.userId ? `${uid} (you)` : uid;
+            return `<div class="member-item">
+          <div class="member-avatar" style="background:${avatarColor(uid)}">${uid[0].toUpperCase()}</div>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px" title="${esc(uid)}">${esc(label)}</span>
+        </div>`;
+          })
+          .join("");
+      }
+
+      function renderMainArea() {
+        const main = document.getElementById("main-area");
+        main.innerHTML = `
+        <div class="empty-state" id="empty-state">
+          <div class="empty-state-icon">💬</div>
+          <h2>Welcome to MegaChat</h2>
+          <p>Select a room from the sidebar or create a new one.</p>
+          <div style="display:flex;gap:10px;margin-top:8px">
+            <button class="btn btn-primary" onclick="openCreateRoomModal()">Create Room</button>
+            <button class="btn btn-secondary" onclick="openJoinRoomModal()">Join Room</button>
+          </div>
+        </div>`;
+      }
+
+      function scrollToBottom() {
+        const area = document.getElementById("messages-area");
+        if (area) area.scrollTop = area.scrollHeight;
+      }
+
+      // ════════════════════════════════════════════════════
+      // Composer
+      // ════════════════════════════════════════════════════
+      let typingTimer = null;
+
+      function onComposerKeydown(e, roomId) {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage(roomId);
+        }
+      }
+
+      function onComposerInput(el, roomId) {
+        el.style.height = "auto";
+        el.style.height = Math.min(el.scrollHeight, 150) + "px";
+
+        if (!typingTimer) {
+          wsSend({ type: "typing", payload: { room_id: roomId } });
+        }
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => {
+          typingTimer = null;
+        }, 2000);
+      }
+
+      function sendMessage(roomId) {
+        const input = document.getElementById("composer-input");
+        if (!input) return;
+        const content = input.value.trim();
+        if (!content) return;
+
+        input.value = "";
+        input.style.height = "auto";
+        clearTimeout(typingTimer);
+        typingTimer = null;
+
+        // Optimistic insert — sender is filtered from server fanout, so we render locally.
+        const clientMsgId = genClientMsgId();
+        const optimistic = {
+          msg_id: clientMsgId,
+          room_id: roomId,
+          sender_id: state.userId,
+          username: state.displayName || state.username,
+          content,
+          type: "text",
+          timestamp_ms: Date.now(),
+          _pending: true,
+        };
+        if (!state.messages[roomId]) state.messages[roomId] = [];
+        state.messages[roomId].push(optimistic);
+        if (roomId === state.activeRoomId) {
+          appendMessage(optimistic);
+          scrollToBottom();
+        }
+
+        wsSend({
+          type: "send_message",
+          payload: {
+            msg_id: clientMsgId,
+            room_id: roomId,
+            content,
+            type: "text",
+          },
+        });
+      }
+
+      // ════════════════════════════════════════════════════
+      // Room actions
+      // ════════════════════════════════════════════════════
+      function openCreateRoomModal() {
+        document.getElementById("cr-name").value = "";
+        document.getElementById("cr-members").value = "";
+        document.getElementById("create-room-error").style.display = "none";
+        openModal("create-room-modal");
+      }
+
+      async function handleCreateRoom(e) {
+        e.preventDefault();
+        const name = document.getElementById("cr-name").value.trim();
+        const type = document.getElementById("cr-type").value;
+        const membersRaw = document.getElementById("cr-members").value.trim();
+        const errEl = document.getElementById("create-room-error");
+        errEl.style.display = "none";
+
+        const member_ids = membersRaw
+          ? membersRaw
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+
+        // Always include creator
+        if (!member_ids.includes(state.userId)) member_ids.push(state.userId);
+
+        try {
+          const room = await api("POST", "/api/v1/rooms", {
+            name,
+            type,
+            created_by: state.userId,
+            member_ids,
+          });
+          state.rooms[room.room_id] = room;
+          state.messages[room.room_id] = [];
+          closeModal("create-room-modal");
+          renderRoomsList();
+          openRoom(room.room_id);
+          toast(`Room "${room.name}" created!`, "success");
+        } catch (err) {
+          errEl.textContent = err.message || "Failed to create room";
+          errEl.style.display = "block";
+        }
+      }
+
+      function openJoinRoomModal() {
+        document.getElementById("jr-room-id").value = "";
+        document.getElementById("join-room-error").style.display = "none";
+        openModal("join-room-modal");
+      }
+
+      async function handleJoinRoom(e) {
+        e.preventDefault();
+        const roomId = document.getElementById("jr-room-id").value.trim();
+        const errEl = document.getElementById("join-room-error");
+        errEl.style.display = "none";
+
+        if (!roomId) return;
+
+        try {
+          // Room owners must add members before they can subscribe.
+          // Fetch room details
+          const room = await api("GET", `/api/v1/rooms/${roomId}`);
+          state.rooms[roomId] = room;
+          state.messages[roomId] = [];
+          closeModal("join-room-modal");
+          renderRoomsList();
+          openRoom(roomId);
+          toast(`Joined room "${room.name}"!`, "success");
+        } catch (err) {
+          errEl.textContent =
+            err.message || "Failed to join room. Check the Room ID.";
+          errEl.style.display = "block";
+        }
+      }
+
+      function handleLeaveRoom(roomId) {
+        if (!confirm("Leave this room?")) return;
+        wsSend({ type: "leave_room", payload: { room_id: roomId } });
+
+        // Optimistic removal
+        delete state.rooms[roomId];
+        delete state.messages[roomId];
+        delete state.members[roomId];
+        delete state.unread[roomId];
+        state.activeRoomId = null;
+
+        const panel = document.getElementById("members-panel");
+        if (panel) panel.classList.remove("open");
+
+        renderRoomsList();
+        renderMainArea();
+        toast("Left room", "success");
+      }
+
+      function openAddMemberModal() {
+        document.getElementById("am-user-id").value = "";
+        document.getElementById("add-member-error").style.display = "none";
+        openModal("add-member-modal");
+      }
+
+      async function handleAddMember(e) {
+        e.preventDefault();
+        const userId = document.getElementById("am-user-id").value.trim();
+        const roomId = state.activeRoomId;
+        const errEl = document.getElementById("add-member-error");
+        errEl.style.display = "none";
+
+        if (!userId || !roomId) return;
+
+        try {
+          await api("POST", `/api/v1/rooms/${roomId}/members/${userId}`);
+          if (!state.members[roomId]) state.members[roomId] = [];
+          if (!state.members[roomId].includes(userId))
+            state.members[roomId].push(userId);
+          closeModal("add-member-modal");
+          renderMembersPanel(roomId);
+          toast(`Added ${userId} to room`, "success");
+        } catch (err) {
+          errEl.textContent = err.message || "Failed to add member";
+          errEl.style.display = "block";
+        }
+      }
+
+      function toggleMembers() {
+        const panel = document.getElementById("members-panel");
+        panel.classList.toggle("open");
+        if (panel.classList.contains("open") && state.activeRoomId) {
+          renderMembersPanel(state.activeRoomId);
+        }
+      }
+
+      function copyRoomId(roomId) {
+        navigator.clipboard
+          .writeText(roomId)
+          .then(() => toast("Room ID copied!", "success"));
+      }
+
+      // ════════════════════════════════════════════════════
+      // Modals
+      // ════════════════════════════════════════════════════
+      function openModal(id) {
+        document.getElementById(id).classList.add("open");
+        setTimeout(() => document.querySelector(`#${id} input`).focus(), 50);
+      }
+
+      function closeModal(id) {
+        document.getElementById(id).classList.remove("open");
+      }
+
+      // Close modal on overlay click
+      document.querySelectorAll(".modal-overlay").forEach((overlay) => {
+        overlay.addEventListener("click", (e) => {
+          if (e.target === overlay) overlay.classList.remove("open");
+        });
+      });
+
+      // ════════════════════════════════════════════════════
+      // API helper
+      // ════════════════════════════════════════════════════
+      async function api(method, path, body, auth = true) {
+        if (auth) await ensureSession();
+        const headers = { "Content-Type": "application/json" };
+        if (auth && state.token)
+          headers["Authorization"] = `Bearer ${state.token}`;
+        const res = await fetch(GW + path, {
+          method,
+          headers,
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const text = await res.text();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = { message: text };
+        }
+        if (!res.ok) {
+          const error = new Error(data.message || data.error || `HTTP ${res.status}`);
+          error.status = res.status;
+          throw error;
+        }
+        return data;
+      }
+
+      async function ensureSession() {
+        if (!state.refreshToken || Date.now() / 1000 < state.expiresAt - 60) return;
+        if (!refreshing) {
+          const originalToken = state.refreshToken;
+          refreshing = (async () => {
+            const res = await fetch(GW + "/api/v1/auth/refresh", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({refresh_token:originalToken})});
+            if (!res.ok) throw new Error("Session expired. Sign in again.");
+            const pair = await res.json();
+            if (state.refreshToken !== originalToken) return;
+            applySession({...pair, user_id:state.userId, username:state.username, display_name:state.displayName});
+          })().finally(() => { refreshing = null; });
+        }
+        return refreshing;
+      }
+
+      setInterval(() => {
+        if (state.token && state.activeRoomId && document.visibilityState === "visible")
+          syncRoom(state.activeRoomId).catch((err) => console.warn("Catch-up failed", err.message));
+      }, 15000);
+
+      async function receipt(roomId, messageId, kind) {
+        try { await api("POST", `/api/v1/rooms/${roomId}/receipts`, {kind, message_id:messageId}); }
+        catch (err) { console.warn("Receipt not saved", err.message); }
+      }
+
+      async function syncRoom(roomId) {
+        if (state.syncing[roomId]) return state.syncing[roomId];
+        const work = (async () => {
+          if (state.syncCursors[roomId] === undefined) {
+            // Capture the commit boundary before reading the snapshot.
+            const checkpoint = await api("GET", `/api/v1/rooms/${roomId}/checkpoint`);
+            await loadHistory(roomId, undefined, true);
+            state.syncCursors[roomId] = checkpoint.cursor;
+          }
+          let more = true;
+          while (more && state.token) {
+            let page;
+            try { page = await api("GET", `/api/v1/rooms/${roomId}/sync?cursor=${state.syncCursors[roomId]}&limit=100`); }
+            catch (err) { if (err.status === 410) delete state.syncCursors[roomId]; throw err; }
+            const list = state.messages[roomId] || (state.messages[roomId] = []);
+            for (const msg of page.messages) {
+              const existing = list.find((m) => m.msg_id === msg.msg_id);
+              if (existing) Object.assign(existing, msg); else list.push(msg);
+            }
+            list.sort((a,b) => a.timestamp_ms - b.timestamp_ms);
+            state.unread[roomId] = page.unread_count;
+            state.syncCursors[roomId] = page.next_cursor;
+            more = page.has_more;
+          }
+          if (roomId === state.activeRoomId) {
+            renderMessages(roomId);
+            const latest = (state.messages[roomId] || []).filter((m) => m.sequence).sort((a,b) => a.sequence-b.sequence).at(-1);
+            if (latest && document.visibilityState === "visible") await receipt(roomId, latest.msg_id, "read");
+          }
+          renderRoomsList();
+        })();
+        state.syncing[roomId] = work;
+        try { return await work; } finally { delete state.syncing[roomId]; }
+      }
+
+
+      // ════════════════════════════════════════════════════
+      // Toast
+      // ════════════════════════════════════════════════════
+      let toastTimer = null;
+      function toast(msg, type = "success") {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.className = type;
+        el.style.display = "block";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.style.display = "none";
+        }, 3000);
+      }
+
+      // ════════════════════════════════════════════════════
+      // Utilities
+      // ════════════════════════════════════════════════════
+      function esc(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      const AVATAR_COLORS = [
+        "#1f6feb",
+        "#238636",
+        "#9e6a03",
+        "#8b949e",
+        "#bc8cff",
+        "#f78166",
+        "#58a6ff",
+        "#3fb950",
+        "#d29922",
+        "#79c0ff",
+      ];
+
+      function avatarColor(id) {
+        let hash = 0;
+        for (let i = 0; i < id.length; i++)
+          hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+        return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+      }
+    </script>
+  </body>
+</html>

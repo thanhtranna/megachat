@@ -1,0 +1,17 @@
+services:
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-sd", "/data"]
+    ports: ["127.0.0.1:14222:4222"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:16379:6379"]
+  scylla:
+    image: scylladb/scylla:5.4
+    command: ["--smp", "1", "--memory", "750M", "--overprovisioned", "1", "--developer-mode", "1"]
+    ports: ["127.0.0.1:19042:9042"]
+    healthcheck:
+      test: ["CMD", "cqlsh", "-e", "describe cluster"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
