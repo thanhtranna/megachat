@@ -2,11 +2,12 @@ package handler
 
 import (
 	"context"
-	"github.com/megachat/megachat/internal/common/intauth"
-	"github.com/rs/zerolog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/megachat/megachat/internal/common/intauth"
+	"github.com/rs/zerolog"
 )
 
 func TestMembershipClientChecksAccess(t *testing.T) {
@@ -21,6 +22,7 @@ func TestMembershipClientChecksAccess(t *testing.T) {
 				}
 				w.WriteHeader(tc.status)
 			}))
+
 			defer srv.Close()
 			client := NewChatMembershipClient(srv.URL, "secret", zerolog.Nop())
 			allowed, err := client.CanAccess(context.Background(), "r1", "u1")

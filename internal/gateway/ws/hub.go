@@ -1,12 +1,12 @@
 package ws
 
 import (
-	"go.opentelemetry.io/otel/trace"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/megachat/megachat/internal/common/metrics"
 )
@@ -111,6 +111,7 @@ func NewHub(log zerolog.Logger) *Hub {
 			users: make(map[string]map[string]bool, 1024),
 		}
 	}
+
 	return h
 }
 
@@ -121,6 +122,7 @@ func shardFor(key string) int {
 		h ^= uint32(key[i])
 		h *= 16777619
 	}
+
 	return int(h & shardMask)
 }
 
@@ -159,6 +161,7 @@ func (h *Hub) Unregister(conn *Connection) {
 				delete(rs.rooms, roomID)
 			}
 		}
+
 		rs.mu.Unlock()
 	}
 
@@ -192,10 +195,12 @@ func (h *Hub) JoinRoom(connID, roomID string) bool {
 		if conn.Rooms == nil {
 			conn.Rooms = make(map[string]bool, 32)
 		}
+
 		if !conn.Rooms[roomID] && len(conn.Rooms) >= maxRoomsPerUser {
 			cs.mu.Unlock()
 			return false
 		}
+
 		conn.Rooms[roomID] = true
 	}
 	cs.mu.Unlock()
@@ -231,6 +236,7 @@ func (h *Hub) LeaveRoom(connID, roomID string) {
 			delete(rs.rooms, roomID)
 		}
 	}
+
 	rs.mu.Unlock()
 }
 
@@ -246,6 +252,7 @@ func (h *Hub) BroadcastToRoom(roomID string, data []byte, excludeConnID string) 
 			connIDs = append(connIDs, cid)
 		}
 	}
+
 	rs.mu.RUnlock()
 
 	delivered := 0
@@ -264,6 +271,7 @@ func (h *Hub) BroadcastToRoom(roomID string, data []byte, excludeConnID string) 
 			}
 		}
 	}
+
 	return delivered
 }
 
@@ -288,12 +296,14 @@ func (h *Hub) SendToUser(userID string, data []byte) int {
 		if !ok {
 			continue
 		}
+
 		if conn.TrySend(data) {
 			delivered++
 		} else {
 			metrics.SlowConsumerDrops.WithLabelValues("user").Inc()
 		}
 	}
+
 	return delivered
 }
 

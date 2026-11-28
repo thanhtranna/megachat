@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: megachat
+spec:
+  replicas: 1
+  template:
+    spec:
+      # Remove multi-AZ topology spread / anti-affinity (single node, no zones).
+      affinity: null
+      # Drop the privileged sysctl-tuning init container: host sysctls like
+      # fs.file-max are not namespaced and fail inside a local cluster, which
+      # would wedge the pod in Init.
+      initContainers:
+        - name: sysctl-tuning
+          $patch: delete
+      containers:
+        - name: gateway
+          imagePullPolicy: IfNotPresent
+          env:
+            # dev => JetStream streams created with Replicas=1 (single NATS node).
+            - name: ENVIRONMENT
+              value: dev
+            # Default is 1GiB/stream, which overflows the small local NATS store.
+            - name: NATS_MAX_STREAM_BYTES
+              value: "67108864" # 64 MiB
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi

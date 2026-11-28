@@ -24,16 +24,20 @@ func (s commitSyncStub) Head(context.Context, string) (int64, error) { return 2,
 func (s commitSyncStub) AfterSequence(context.Context, string, int64, int) ([]*repository.Message, int64, error) {
 	return s.rows, 2, s.err
 }
+
 func (s commitSyncStub) After(context.Context, string, string, int) ([]*repository.Message, error) {
 	return nil, nil
 }
+
 func (s commitSyncStub) GetMessage(context.Context, string, string) (*repository.Message, error) {
 	return nil, nil
 }
+
 func (s commitSyncStub) Advance(context.Context, string, string, string, string) error { return nil }
 func (s commitSyncStub) Receipts(context.Context, string) ([]repository.Receipt, error) {
 	return nil, nil
 }
+
 func TestCommitSyncContract(t *testing.T) {
 	for _, tc := range []struct {
 		name, path string

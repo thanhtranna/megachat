@@ -18,6 +18,7 @@ func (h *ChatHandler) WithSync(repo repository.SyncRepository) *ChatHandler {
 	h.syncRepo = repo
 	return h
 }
+
 func (h *ChatHandler) registerSync(mux *http.ServeMux) {
 	routes := map[string]http.HandlerFunc{
 		"GET /rooms/{roomID}/checkpoint":                  h.handleCheckpoint,
@@ -41,6 +42,7 @@ func respond(w http.ResponseWriter, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(v)
 }
+
 func (h *ChatHandler) handleSync(w http.ResponseWriter, r *http.Request) {
 	// after_id was a legacy creation-order (ULID) cursor. Commit order is not
 	// ULID order — a message committed out of ULID order has a smaller id than
@@ -53,6 +55,7 @@ func (h *ChatHandler) handleSync(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"after_id is no longer supported; use ?cursor= with the value from GET /rooms/{roomID}/checkpoint"}`, http.StatusBadRequest)
 		return
 	}
+
 	h.handleCommitSync(w, r)
 }
 
@@ -94,8 +97,10 @@ func (h *ChatHandler) handleReceipt(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "receipt unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	w.WriteHeader(http.StatusNoContent)
 }
+
 func (h *ChatHandler) memberReceipts(r *http.Request) ([]repository.Receipt, error) {
 	receipts, err := h.syncRepo.Receipts(r.Context(), r.PathValue("roomID"))
 	if err != nil {
@@ -117,16 +122,20 @@ func (h *ChatHandler) memberReceipts(r *http.Request) ([]repository.Receipt, err
 			}
 		}
 	}
+
 	return out, nil
 }
+
 func (h *ChatHandler) handleReceipts(w http.ResponseWriter, r *http.Request) {
 	receipts, err := h.memberReceipts(r)
 	if err != nil {
 		http.Error(w, "receipts unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	respond(w, receipts)
 }
+
 func (h *ChatHandler) handleMessageStatus(w http.ResponseWriter, r *http.Request) {
 	msg, err := h.syncRepo.GetMessage(r.Context(), r.PathValue("roomID"), r.PathValue("messageID"))
 	if err != nil {
@@ -142,6 +151,7 @@ func (h *ChatHandler) handleMessageStatus(w http.ResponseWriter, r *http.Request
 		http.Error(w, "receipts unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	delivered, read := []string{}, []string{}
 	for _, receipt := range receipts {
 		if receipt.UserID == msg.SenderID {
@@ -154,6 +164,7 @@ func (h *ChatHandler) handleMessageStatus(w http.ResponseWriter, r *http.Request
 			read = append(read, receipt.UserID)
 		}
 	}
+
 	respond(w, map[string]any{"message_id": msg.ID, "state": "persisted", "delivered_to": delivered, "read_by": read})
 }
 
@@ -168,13 +179,16 @@ func (h *ChatHandler) handleCheckpoint(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "commit sync unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	head, err := repo.Head(r.Context(), r.PathValue("roomID"))
 	if err != nil {
 		http.Error(w, "storage unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	respond(w, map[string]string{"cursor": strconv.FormatInt(head, 10)})
 }
+
 func (h *ChatHandler) handleCommitSync(w http.ResponseWriter, r *http.Request) {
 	outcome := "error"
 	defer func() { metrics.SyncRequests.WithLabelValues(outcome).Inc() }()
@@ -193,6 +207,7 @@ func (h *ChatHandler) handleCommitSync(w http.ResponseWriter, r *http.Request) {
 	if limit < 1 || limit > 100 {
 		limit = 100
 	}
+
 	room := r.PathValue("roomID")
 	rows, head, err := repo.AfterSequence(r.Context(), room, cursor, limit+1)
 	if err != nil {
@@ -209,6 +224,7 @@ func (h *ChatHandler) handleCommitSync(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), code)
 		return
 	}
+
 	more := len(rows) > limit
 	if more {
 		rows = rows[:limit]
@@ -239,6 +255,7 @@ func (h *ChatHandler) handleCommitSync(w http.ResponseWriter, r *http.Request) {
 			count++
 		}
 	}
+
 	outcome = "success"
 	metrics.SyncLag.Observe(float64(head - next))
 	respond(w, map[string]any{"messages": rows, "next_cursor": strconv.FormatInt(next, 10), "head_cursor": strconv.FormatInt(head, 10), "has_more": more, "receipt": own, "unread_count": count, "unread_count_is_lower_bound": len(unread) == 101 || unreadErr != nil, "unread_state_expired": errors.Is(unreadErr, repository.ErrCursorExpired)})

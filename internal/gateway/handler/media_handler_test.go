@@ -25,9 +25,11 @@ func (s *mediaStoreStub) Put(_ context.Context, _, _ string, body io.Reader, siz
 	s.room = opts.UserMetadata["Room-Id"]
 	return minio.UploadInfo{Size: size}, nil
 }
+
 func (s *mediaStoreStub) Get(context.Context, string, string) (io.ReadCloser, minio.ObjectInfo, error) {
 	return io.NopCloser(strings.NewReader("hello")), minio.ObjectInfo{Size: 5, ContentType: "text/html", UserMetadata: map[string]string{"Room-Id": s.room}}, nil
 }
+
 func TestMediaUploadAuthorizationAndRoomMetadata(t *testing.T) {
 	a := auth.NewService("secret", time.Hour, 24*time.Hour)
 	pair, _ := a.GenerateTokenPair("u1", "Alice")
@@ -66,6 +68,7 @@ func TestMediaUploadAuthorizationAndRoomMetadata(t *testing.T) {
 		})
 	}
 }
+
 func TestMediaDownloadChecksMembershipAndDisablesPublicCaching(t *testing.T) {
 	a := auth.NewService("secret", time.Hour, time.Hour)
 	pair, _ := a.GenerateTokenPair("u1", "Alice")
@@ -85,6 +88,7 @@ func TestMediaDownloadChecksMembershipAndDisablesPublicCaching(t *testing.T) {
 			if rec.Code != tc.status {
 				t.Fatalf("got %d", rec.Code)
 			}
+
 			if tc.status == 200 && (rec.Body.String() != "hello" || rec.Header().Get("Cache-Control") != "private, no-store" || rec.Header().Get("Content-Disposition") != "attachment") {
 				t.Fatal("unsafe media response")
 			}

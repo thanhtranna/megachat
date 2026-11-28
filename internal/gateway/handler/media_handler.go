@@ -153,6 +153,7 @@ func (h *MediaHandler) ServeMedia(w http.ResponseWriter, r *http.Request) {
 			roomID = value
 		}
 	}
+
 	if !h.authorizeMedia(w, r, roomID) {
 		return
 	}
@@ -190,6 +191,7 @@ func (h *MediaHandler) authorizeMedia(w http.ResponseWriter, r *http.Request, ro
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return false
 	}
+
 	return true
 }
 
@@ -197,20 +199,24 @@ type mediaStore interface {
 	Put(context.Context, string, string, io.Reader, int64, minio.PutObjectOptions) (minio.UploadInfo, error)
 	Get(context.Context, string, string) (io.ReadCloser, minio.ObjectInfo, error)
 }
+
 type minioMediaStore struct{ mc *minio.Client }
 
 func (s minioMediaStore) Put(ctx context.Context, bucket, key string, body io.Reader, size int64, opts minio.PutObjectOptions) (minio.UploadInfo, error) {
 	return s.mc.PutObject(ctx, bucket, key, body, size, opts)
 }
+
 func (s minioMediaStore) Get(ctx context.Context, bucket, key string) (io.ReadCloser, minio.ObjectInfo, error) {
 	obj, err := s.mc.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
 	if err != nil {
 		return nil, minio.ObjectInfo{}, err
 	}
+
 	stat, err := obj.Stat()
 	if err != nil {
 		_ = obj.Close()
 		return nil, stat, err
 	}
+
 	return obj, stat, nil
 }

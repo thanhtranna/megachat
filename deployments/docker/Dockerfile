@@ -8,14 +8,18 @@ ARG SERVICE=gateway
 FROM golang:1.25-alpine AS builder
 
 ARG SERVICE
-ENV CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+# TARGETARCH is provided automatically by BuildKit from --platform (or the build
+# host arch). Defaulting to amd64 keeps CI (amd64 runners) byte-for-byte identical
+# while letting local Apple-silicon builds produce native arm64 images.
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOOS=linux
 
 WORKDIR /build
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN go build -ldflags="-s -w" -o /app ./cmd/${SERVICE}
+RUN GOARCH=${TARGETARCH:-amd64} go build -ldflags="-s -w" -o /app ./cmd/${SERVICE}
 
 # Stage 2: Runtime
 FROM scratch

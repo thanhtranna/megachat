@@ -60,6 +60,7 @@ func (req *loginRequest) Validate() error {
 	if req.Username == "" || req.Password == "" {
 		return errors.New("username and password are required")
 	}
+
 	return nil
 }
 
@@ -80,10 +81,12 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if !h.allowAttempt(w, r, "account", req.Username) {
 		return
 	}
+
 	release, ok := h.reserveBcrypt(w)
 	if !ok {
 		return
 	}
+
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), h.bcrypt)
 	release()
 	if err != nil {
@@ -135,11 +138,13 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if !h.allowAttempt(w, r, "ip", "") {
 		return
 	}
+
 	var req loginRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", "request body must be valid JSON")
 		return
 	}
+
 	if err := req.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, "validation", err.Error())
 		return
@@ -148,6 +153,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if !h.allowAttempt(w, r, "account", req.Username) {
 		return
 	}
+
 	user, err := h.store.FindByUsername(r.Context(), req.Username)
 	if err != nil {
 		if err == gocql.ErrNotFound {
@@ -158,10 +164,12 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+
 	release, ok := h.reserveBcrypt(w)
 	if !ok {
 		return
 	}
+
 	compareErr := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password))
 	release()
 	if compareErr != nil {
@@ -204,11 +212,13 @@ type userRecord struct {
 	ID, Username, DisplayName, PasswordHash string
 	CreatedAt                               int64
 }
+
 type userStore interface {
 	Create(context.Context, *userRecord) (bool, error)
 	FindByUsername(context.Context, string) (*userRecord, error)
 	Touch(context.Context, string) error
 }
+
 type scyllaUserStore struct{ db *gocql.Session }
 
 func (s scyllaUserStore) Create(ctx context.Context, u *userRecord) (bool, error) {
@@ -230,13 +240,16 @@ func (s scyllaUserStore) Create(ctx context.Context, u *userRecord) (bool, error
 			return false, err
 		}
 	}
+
 	return applied, nil
 }
+
 func (s scyllaUserStore) FindByUsername(ctx context.Context, username string) (*userRecord, error) {
 	u := &userRecord{Username: username}
 	if err := s.db.Query(`SELECT user_id FROM users_by_username WHERE username = ?`, username).WithContext(ctx).Scan(&u.ID); err != nil {
 		return nil, err
 	}
+
 	err := s.db.Query(`SELECT password_hash, display_name FROM users WHERE user_id = ?`, u.ID).WithContext(ctx).Scan(&u.PasswordHash, &u.DisplayName)
 	return u, err
 }

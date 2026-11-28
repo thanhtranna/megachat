@@ -1,0 +1,42 @@
+# Point every client at the single-node ClusterIP services. A single REDIS_ADDRS
+# entry is important: go-redis NewUniversalClient becomes a standalone client
+# (more than one address would switch it to cluster mode).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: megachat-config
+  namespace: megachat
+data:
+  nats-urls: "nats://nats:4222"
+  scylla-hosts: "scylladb:9042"
+  redis-addrs: "redis:6379"
+---
+# Standalone JetStream config (drops the 5-node cluster{} routes from the base).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nats-config
+  namespace: megachat
+data:
+  nats.conf: |
+    listen: 0.0.0.0:4222
+    http: 0.0.0.0:8222
+    server_name: nats-local
+    jetstream {
+      store_dir: /data
+      max_mem: 256M
+      max_file: 2G
+    }
+    max_payload: 1MB
+    max_connections: 10000
+---
+# The base Secret only defines jwt-secret, but gateway and chat-service also
+# mount internal-auth-token via secretKeyRef (a missing key blocks pod start).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: megachat-secrets
+  namespace: megachat
+type: Opaque
+stringData:
+  internal-auth-token: "local-dev-internal-auth-token"

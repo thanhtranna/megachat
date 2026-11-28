@@ -40,6 +40,7 @@ func NewRateLimiter(rps, burst int, trustedProxies []string) *RateLimiter {
 			buckets: make(map[string]*tokenBucket, 1024),
 		}
 	}
+
 	go rl.cleanup()
 	return rl
 }
@@ -50,6 +51,7 @@ func (rl *RateLimiter) shardFor(key string) *rlShard {
 		h ^= uint32(key[i])
 		h *= 16777619
 	}
+
 	return rl.shards[h&255]
 }
 
@@ -112,6 +114,7 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 			return
 		}
+
 		next.ServeHTTP(w, r)
 	})
 }
@@ -128,6 +131,7 @@ func (rl *RateLimiter) clientKey(r *http.Request) string {
 				}
 			}
 		}
+
 		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
 			if ip := net.ParseIP(xri); ip != nil {
 				return ip.String()
@@ -137,6 +141,7 @@ func (rl *RateLimiter) clientKey(r *http.Request) string {
 	if peer != nil {
 		return peer.String()
 	}
+
 	return r.RemoteAddr
 }
 
@@ -146,6 +151,7 @@ func (rl *RateLimiter) peerIsTrusted(ip net.IP) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -153,6 +159,7 @@ func remoteIP(remoteAddr string) net.IP {
 	if host, _, err := net.SplitHostPort(remoteAddr); err == nil {
 		return net.ParseIP(host)
 	}
+
 	return net.ParseIP(remoteAddr)
 }
 
@@ -163,6 +170,7 @@ func parseCIDRs(raw []string) []*net.IPNet {
 		if s == "" {
 			continue
 		}
+
 		if !strings.Contains(s, "/") {
 			if ip := net.ParseIP(s); ip != nil {
 				if ip.To4() != nil {
@@ -172,9 +180,11 @@ func parseCIDRs(raw []string) []*net.IPNet {
 				}
 			}
 		}
+
 		if _, n, err := net.ParseCIDR(s); err == nil {
 			out = append(out, n)
 		}
 	}
+
 	return out
 }

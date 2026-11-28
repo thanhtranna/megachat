@@ -105,6 +105,7 @@ func ApplyMigrations(db *gocql.Session) error {
 			return err
 		}
 	}
+
 	return validateSchema(db)
 }
 
@@ -123,5 +124,6 @@ func validateSchema(db *gocql.Session) error {
 			}
 		}
 	}
+
 	return nil
 }

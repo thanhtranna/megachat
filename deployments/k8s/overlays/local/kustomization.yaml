@@ -1,0 +1,67 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Single-node local deployment (OrbStack / Docker Desktop / minikube / kind).
+#
+# The base manifests are sized for a multi-AZ AWS production cluster:
+#   - 30+ pods (gateway x5, redis cluster x6, scylla x6, nats x5, ...)
+#   - gp3/io2 storage classes that only exist on EKS
+#   - huge CPU/memory requests, HPAs, PDBs, NetworkPolicies
+#   - clustered Redis + clustered NATS (R=3 JetStream streams)
+#
+# This overlay shrinks everything to a single replica that fits a laptop and
+# switches the infra to standalone mode. It is NOT a production configuration.
+namespace: megachat
+
+resources:
+  - ../../base
+
+# Use locally-built images. Non-":latest" tags default to imagePullPolicy
+# IfNotPresent, so the cluster uses the images from the shared Docker daemon.
+images:
+  - name: megachat/gateway
+    newTag: local
+  - name: megachat/chat-service
+    newTag: local
+  - name: megachat/presence-service
+    newTag: local
+  - name: megachat/push-service
+    newTag: local
+
+patches:
+  # Per-workload: replicas=1, tiny resources, local-path storage, dev env.
+  - path: patches/gateway.yaml
+  - path: patches/chat-service.yaml
+  - path: patches/presence-service.yaml
+  - path: patches/push-service.yaml
+  - path: patches/nats.yaml
+  - path: patches/redis.yaml
+  - path: patches/scylladb.yaml
+  # ConfigMap (single-node endpoints) + Secret (adds internal-auth-token).
+  - path: patches/config.yaml
+
+  # Drop prod-only objects that cannot be satisfied by a single node.
+  - target:
+      kind: HorizontalPodAutoscaler
+    patch: |-
+      $patch: delete
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: deleted-by-local-overlay
+  - target:
+      kind: PodDisruptionBudget
+    patch: |-
+      $patch: delete
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: deleted-by-local-overlay
+  - target:
+      kind: NetworkPolicy
+    patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: deleted-by-local-overlay

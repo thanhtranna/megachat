@@ -88,14 +88,17 @@ func NewPresenceService(log zerolog.Logger, heartbeatTimeout time.Duration, opts
 		heartbeatTimeout: heartbeatTimeout,
 		log:              log,
 	}
+
 	for i := range ps.shards {
 		ps.shards[i] = &presenceShard{
 			entries: make(map[string]*presenceEntry, 4096),
 		}
 	}
+
 	for _, opt := range opts {
 		opt(ps)
 	}
+
 	go ps.evictionLoop()
 	return ps
 }
@@ -150,9 +153,11 @@ func (ps *PresenceService) GetStatus(userID string) string {
 	if !ok {
 		return "offline"
 	}
+
 	if time.Now().UnixMilli()-entry.TimestampMs > ps.heartbeatTimeout.Milliseconds() {
 		return "offline"
 	}
+
 	return entry.Status
 }
 
@@ -173,8 +178,10 @@ func (ps *PresenceService) GetBulkStatus(userIDs []string) []map[string]string {
 		if ok && now-entry.TimestampMs <= timeoutMs {
 			status = entry.Status
 		}
+
 		results = append(results, map[string]string{"user_id": uid, "status": status})
 	}
+
 	return results
 }
 
@@ -186,6 +193,7 @@ func (ps *PresenceService) Stats() map[string]any {
 		totalTracked += len(s.entries)
 		s.mu.RUnlock()
 	}
+
 	return map[string]any{
 		"total_tracked":         totalTracked,
 		"online_count":          ps.onlineCount.Load(),
@@ -203,12 +211,14 @@ func (ps *PresenceService) StartNATSSubscription() (*natsgo.Subscription, error)
 	if ps.nc == nil {
 		return nil, nil
 	}
+
 	return ps.nc.Subscribe("presence.update.>", func(msg *natsgo.Msg) {
 		var entry presenceEntry
 		if err := json.Unmarshal(msg.Data, &entry); err != nil {
 			ps.log.Error().Err(err).Msg("invalid presence gossip payload")
 			return
 		}
+
 		ps.mergeRemote(&entry)
 	})
 }
@@ -230,11 +240,13 @@ func (ps *PresenceService) LoadFromRedis(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+
 		for _, key := range keys {
 			data, err := ps.rdb.Get(ctx, key).Bytes()
 			if err != nil {
 				continue
 			}
+
 			var entry presenceEntry
 			if json.Unmarshal(data, &entry) != nil {
 				continue
@@ -244,6 +256,7 @@ func (ps *PresenceService) LoadFromRedis(ctx context.Context) error {
 				restored++
 			}
 		}
+
 		cursor = next
 		if cursor == 0 {
 			break
@@ -278,6 +291,7 @@ func (ps *PresenceService) applyEntry(entry *presenceEntry) bool {
 		ps.onlineCount.Add(-1)
 		metrics.OnlineUsers.Set(float64(ps.onlineCount.Load()))
 	}
+
 	return true
 }
 
@@ -288,6 +302,7 @@ func (ps *PresenceService) mergeRemote(entry *presenceEntry) {
 	if entry.ServerID == ps.serverID && ps.serverID != "" {
 		return // Echo from ourselves — ignore.
 	}
+
 	ps.applyEntry(entry)
 }
 
@@ -297,6 +312,7 @@ func (ps *PresenceService) shardFor(userID string) *presenceShard {
 		h ^= uint32(userID[i])
 		h *= 16777619
 	}
+
 	return ps.shards[h&255]
 }
 
@@ -308,6 +324,7 @@ func (ps *PresenceService) redisWriteLoop() {
 		if err != nil {
 			continue
 		}
+
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		start := time.Now()
 		ps.rdb.Set(ctx, "presence:user:"+entry.UserID, data, ps.heartbeatTimeout)
@@ -337,12 +354,14 @@ func (ps *PresenceService) evictionLoop() {
 					evicted++
 				}
 			}
+
 			s.mu.Unlock()
 		}
 
 		if evicted > 0 {
 			ps.log.Info().Int("evicted", evicted).Msg("evicted stale presence entries")
 		}
+
 		metrics.OnlineUsers.Set(float64(ps.onlineCount.Load()))
 	}
 }

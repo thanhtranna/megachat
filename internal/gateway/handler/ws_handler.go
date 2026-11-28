@@ -5,13 +5,14 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"github.com/megachat/megachat/internal/common/tracing"
-	"go.opentelemetry.io/otel/trace"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/megachat/megachat/internal/common/tracing"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/gorilla/websocket"
 	"github.com/oklog/ulid/v2"
@@ -106,37 +107,45 @@ func NewWSHandler(hub *ws.Hub, authSvc *auth.Service, pub MessagePublisher, memb
 func buildOriginChecker(allowed []string, log zerolog.Logger) func(*http.Request) bool {
 	allowAll := false
 	hosts := make(map[string]struct{}, len(allowed))
+
 	for _, o := range allowed {
 		o = strings.TrimSpace(o)
 		if o == "*" {
 			allowAll = true
 			continue
 		}
+
 		if u, err := url.Parse(o); err == nil && u.Host != "" {
 			hosts[strings.ToLower(u.Scheme+"://"+u.Host)] = struct{}{}
 		}
 	}
+
 	return func(r *http.Request) bool {
 		origin := r.Header.Get("Origin")
 		if origin == "" {
 			return true // non-browser client
 		}
+
 		if allowAll {
 			return true
 		}
+
 		u, err := url.Parse(origin)
 		if err != nil || u.Host == "" {
 			log.Debug().Str("origin", origin).Msg("ws origin rejected: unparseable")
 			return false
 		}
+
 		key := strings.ToLower(u.Scheme + "://" + u.Host)
 		if _, ok := hosts[key]; ok {
 			return true
 		}
+
 		// Same-host fallback: allow if Origin host matches request host.
 		if strings.EqualFold(u.Host, r.Host) {
 			return true
 		}
+
 		log.Debug().Str("origin", origin).Str("host", r.Host).Msg("ws origin rejected")
 		return false
 	}
@@ -162,11 +171,13 @@ func (h *WSHandler) Shutdown(ctx context.Context) {
 func (h *WSHandler) authorizeRoom(conn *ws.Connection, roomID string) bool {
 	return h.authorizeRoomContext(h.shutdownCtx, conn, roomID)
 }
+
 func (h *WSHandler) authorizeRoomContext(parent context.Context, conn *ws.Connection, roomID string) bool {
 	if h.members == nil {
 		h.sendError(conn, "unavailable", "room authorization unavailable")
 		return false
 	}
+
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 	defer cancel()
 	allowed, err := h.members.CanAccess(ctx, roomID, conn.UserID)
@@ -174,9 +185,11 @@ func (h *WSHandler) authorizeRoomContext(parent context.Context, conn *ws.Connec
 		h.sendError(conn, "unavailable", "room authorization unavailable")
 		return false
 	}
+
 	if !allowed {
 		h.sendError(conn, "forbidden", "room membership required")
 	}
+
 	return allowed
 }
 

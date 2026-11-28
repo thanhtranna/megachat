@@ -1,0 +1,23 @@
+# One-shot ScyllaDB schema migration (creates the `megachat` keyspace, RF=1,
+# and tables). Applied by `make deploy-local` after ScyllaDB is ready.
+# Kept out of kustomization.yaml so it is run explicitly, not on every apply.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: megachat-migrate
+  namespace: megachat
+spec:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: megachat/migrate:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SCYLLA_HOSTS
+              value: "scylladb:9042"
+            - name: SCYLLA_KEYSPACE
+              value: "megachat"

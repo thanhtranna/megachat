@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nats
+  namespace: megachat
+spec:
+  replicas: 1
+  template:
+    spec:
+      affinity: null
+      containers:
+        - name: nats
+          # Base probe path "/healthz?js-enabled-only=true" gets URL-encoded by
+          # the kubelet to "/healthz%3F..." and always fails, leaving the pod
+          # NotReady (so the nats Service has no endpoints). Use the plain path.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8222
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+  # Replace AWS gp3 (100Gi) with the local default storage class + a small claim.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 1Gi

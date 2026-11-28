@@ -3,9 +3,10 @@ package handler
 import (
 	"encoding/json"
 	"errors"
-	"github.com/megachat/megachat/internal/common/auth"
 	"net/http"
 	"strings"
+
+	"github.com/megachat/megachat/internal/common/auth"
 )
 
 type refreshRequest struct {
@@ -16,6 +17,7 @@ func (req refreshRequest) Validate() error {
 	if strings.TrimSpace(req.Token) == "" {
 		return errors.New("refresh_token required")
 	}
+
 	return nil
 }
 

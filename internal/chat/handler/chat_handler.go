@@ -87,6 +87,7 @@ func (h *ChatHandler) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"bad request"}`, http.StatusBadRequest)
 		return
 	}
+
 	req.CreatedBy = auth.ClaimsFromContext(r.Context()).UserID
 	if err := req.Validate(); err != nil {
 		roomValidationError(w, err)
@@ -98,10 +99,12 @@ func (h *ChatHandler) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 			roomValidationError(w, err)
 			return
 		}
+
 		h.log.Error().Err(err).Msg("create room failed")
 		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
 		return
 	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(room)
@@ -114,6 +117,7 @@ func (h *ChatHandler) handleGetRoom(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
 		return
 	}
+
 	if room == nil {
 		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
 		return
@@ -130,9 +134,11 @@ func (h *ChatHandler) handleAddMember(w http.ResponseWriter, r *http.Request) {
 			roomValidationError(w, err)
 			return
 		}
+
 		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
 		return
 	}
+
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -144,9 +150,11 @@ func (h *ChatHandler) handleRemoveMember(w http.ResponseWriter, r *http.Request)
 			roomValidationError(w, err)
 			return
 		}
+
 		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
 		return
 	}
+
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -157,10 +165,12 @@ func (h *ChatHandler) requireMember(next http.Handler) http.Handler {
 			http.Error(w, "authorization unavailable", http.StatusServiceUnavailable)
 			return
 		}
+
 		if !allowed {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
+
 		next.ServeHTTP(w, r)
 	})
 }
@@ -171,10 +181,12 @@ func (h *ChatHandler) requireOwner(next http.Handler) http.Handler {
 			http.Error(w, "authorization unavailable", http.StatusServiceUnavailable)
 			return
 		}
+
 		if room == nil || room.CreatedBy != auth.ClaimsFromContext(r.Context()).UserID {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
+
 		next.ServeHTTP(w, r)
 	})
 }
@@ -184,18 +196,22 @@ func (h *ChatHandler) handleCheckMember(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "authorization unavailable", http.StatusServiceUnavailable)
 		return
 	}
+
 	if !allowed {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+
 	w.WriteHeader(http.StatusNoContent)
 }
+
 func (h *ChatHandler) handleUserRooms(w http.ResponseWriter, r *http.Request) {
 	rooms, err := h.svc.GetUserRooms(r.Context(), auth.ClaimsFromContext(r.Context()).UserID)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(rooms)
 }
@@ -205,11 +221,14 @@ func decodeRoomRequest(w http.ResponseWriter, r *http.Request, dst any) error {
 	if err := decoder.Decode(dst); err != nil {
 		return err
 	}
+
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return errors.New("body must contain one JSON object")
 	}
+
 	return nil
 }
+
 func roomValidationError(w http.ResponseWriter, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadRequest)

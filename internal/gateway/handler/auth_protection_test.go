@@ -21,6 +21,7 @@ func (s *attemptStub) Allow(_ context.Context, scope, value string) (time.Durati
 	s.values = append(s.values, value)
 	return s.wait, s.err
 }
+
 func TestAuthProtection(t *testing.T) {
 	for _, tc := range []struct {
 		wait   time.Duration
@@ -36,20 +37,24 @@ func TestAuthProtection(t *testing.T) {
 			t.Fatalf("%d %v", w.Code, stub.values)
 		}
 	}
+
 	h, _ := testAuthHandler()
 	h.WithProtection(nil, 1, nil)
 	release, ok := h.reserveBcrypt(httptest.NewRecorder())
 	if !ok {
 		t.Fatal("first slot refused")
 	}
+
 	w := httptest.NewRecorder()
 	if _, ok = h.reserveBcrypt(w); ok || w.Code != 503 {
 		t.Fatal("concurrency unbounded")
 	}
+
 	release()
 	release, ok = h.reserveBcrypt(httptest.NewRecorder())
 	if !ok {
 		t.Fatal("slot leaked")
 	}
+
 	release()
 }

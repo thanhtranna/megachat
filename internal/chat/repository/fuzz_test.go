@@ -19,6 +19,7 @@ func FuzzCursor(f *testing.F) {
 		}
 	})
 }
+
 func FuzzBucket(f *testing.F) {
 	f.Add("01ARZ3NDEKTSV4RRFFQ69G5FAV")
 	f.Add("")
@@ -33,6 +34,7 @@ func FuzzBucket(f *testing.F) {
 		}
 	})
 }
+
 func FuzzHistoryMerge(f *testing.F) {
 	f.Add([]byte{5, 1, 5, 3}, uint8(3), true)
 	f.Fuzz(func(t *testing.T, data []byte, n uint8, ascending bool) {

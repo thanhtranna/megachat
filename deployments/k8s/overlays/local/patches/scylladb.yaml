@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: scylladb
+  namespace: megachat
+spec:
+  replicas: 1
+  # Base sets serviceName to the ClusterIP "scylladb", so per-pod DNS would be
+  # scylladb-0.scylladb.megachat — but the seed arg uses *.scylladb-headless.
+  # Govern the set with the headless service so the seed FQDN actually resolves.
+  serviceName: scylladb-headless
+  template:
+    spec:
+      affinity: null
+      containers:
+        - name: scylladb
+          # developer-mode relaxes production preflight checks (aio, disk, clock);
+          # smp/memory keep it laptop-sized; single seed points at itself.
+          args:
+            - --smp=1
+            - --memory=1G
+            # Without this, Scylla reserves ~1.5G for the OS and then refuses to
+            # start because only ~0.5G is left for its own --memory=1G heap.
+            - --reserve-memory=0M
+            - --overprovisioned=1
+            - --developer-mode=1
+            - --seeds=scylladb-0.scylladb-headless.megachat
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 5Gi
+---
+# Publish the pod's DNS record before it is Ready, so Scylla can resolve its own
+# seed hostname during startup (otherwise: C-Ares error 4 "Not found").
+apiVersion: v1
+kind: Service
+metadata:
+  name: scylladb-headless
+  namespace: megachat
+spec:
+  publishNotReadyAddresses: true

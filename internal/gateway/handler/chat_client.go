@@ -44,6 +44,7 @@ func (c *chatHTTPClient) CanAccess(ctx context.Context, roomID, userID string) (
 	if err != nil {
 		return false, err
 	}
+
 	req.Header.Set(intauth.HeaderName, c.authToken)
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -56,11 +57,14 @@ func (c *chatHTTPClient) CanAccess(ctx context.Context, roomID, userID string) (
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 		_ = resp.Body.Close()
 	}()
+
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
 		return false, nil
 	}
+
 	if resp.StatusCode != http.StatusNoContent {
 		return false, fmt.Errorf("chat-service membership: status %d", resp.StatusCode)
 	}
+
 	return true, nil
 }
