@@ -1,4 +1,4 @@
-.PHONY: all build-all build-go build-rust test test-integration bench bench-service lint tidy run-local dev-up dev-down dev-logs deploy-staging deploy-production load-test load-test-full migrate clean help
+.PHONY: all build-all build-go build-rust test test-integration bench bench-service lint tidy run-local dev-up dev-down dev-logs deploy-staging deploy-production load-test load-test-full migrate clean help deploy-local docker-build-local local-status local-logs local-forward deploy-local-down
 
 help: ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -123,6 +123,49 @@ deploy-production: ## Deploy to Kubernetes production (prompts for confirmation)
 	if [ "$$confirm" = "y" ]; then \
 		kubectl apply -k deployments/k8s/overlays/production; \
 	fi
+
+# === Local Kubernetes (single node: OrbStack / Docker Desktop / minikube / kind) ===
+
+deploy-local: docker-build-local ## Build images + deploy the full stack to local k8s, then migrate
+	@echo "=== Applying overlays/local ==="
+	kubectl apply -k deployments/k8s/overlays/local
+	@echo "=== Waiting for infrastructure (nats, redis, scylladb) ==="
+	kubectl -n megachat rollout status statefulset/nats --timeout=180s
+	kubectl -n megachat rollout status statefulset/redis --timeout=180s
+	kubectl -n megachat rollout status statefulset/scylladb --timeout=300s
+	@echo "=== Running ScyllaDB schema migration ==="
+	kubectl -n megachat delete job megachat-migrate --ignore-not-found
+	kubectl -n megachat apply -f deployments/k8s/overlays/local/migrate-job.yaml
+	kubectl -n megachat wait --for=condition=complete job/megachat-migrate --timeout=180s
+	@echo "=== Waiting for services ==="
+	kubectl -n megachat rollout status deployment/gateway --timeout=180s
+	kubectl -n megachat rollout status deployment/chat-service --timeout=300s
+	kubectl -n megachat rollout status deployment/presence-service --timeout=180s
+	kubectl -n megachat rollout status deployment/push-service --timeout=180s
+	@echo ""
+	@echo "=== megachat is running on local k8s ==="
+	@kubectl -n megachat get pods
+	@echo ""
+	@echo "Expose the gateway:  make local-forward   (or kubectl -n megachat port-forward svc/gateway 8080:80)"
+
+docker-build-local: ## Build :local images for all Go services (native arch, used by deploy-local)
+	docker build --build-arg SERVICE=gateway          -f deployments/docker/Dockerfile -t megachat/gateway:local .
+	docker build --build-arg SERVICE=chat-service     -f deployments/docker/Dockerfile -t megachat/chat-service:local .
+	docker build --build-arg SERVICE=presence-service -f deployments/docker/Dockerfile -t megachat/presence-service:local .
+	docker build --build-arg SERVICE=push-service     -f deployments/docker/Dockerfile -t megachat/push-service:local .
+	docker build --build-arg SERVICE=migrate          -f deployments/docker/Dockerfile -t megachat/migrate:local .
+
+local-status: ## Show local k8s pods and services
+	kubectl -n megachat get pods,svc
+
+local-logs: ## Tail logs for one service  (svc=gateway|chat-service|presence-service|push-service)
+	kubectl -n megachat logs -f -l app=$(or $(svc),gateway) --tail=100
+
+local-forward: ## Port-forward the gateway to http://localhost:8080
+	kubectl -n megachat port-forward svc/gateway 8080:80
+
+deploy-local-down: ## Tear down the local k8s deployment (deletes the megachat namespace)
+	kubectl delete -k deployments/k8s/overlays/local --ignore-not-found
 
 # === Cleanup ===
 

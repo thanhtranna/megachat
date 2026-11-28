@@ -6,14 +6,15 @@ package nats
 import (
 	"context"
 	"encoding/json"
-	"github.com/megachat/megachat/internal/common/tracing"
-	"go.opentelemetry.io/otel/trace"
 
-	"github.com/megachat/megachat/internal/common/metrics"
-	"github.com/megachat/megachat/internal/gateway/ws"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/rs/zerolog"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/megachat/megachat/internal/common/metrics"
+	"github.com/megachat/megachat/internal/common/tracing"
+	"github.com/megachat/megachat/internal/gateway/ws"
 )
 
 // Publisher implements handler.MessagePublisher using JetStream.
@@ -33,9 +34,11 @@ func (p *Publisher) PublishMessage(ctx context.Context, roomID string, data []by
 	var msg struct {
 		ID string `json:"msg_id"`
 	}
+
 	if err := json.Unmarshal(data, &msg); err != nil {
 		return err
 	}
+
 	_, err = p.js.PublishMsg(ctx, &natsgo.Msg{Subject: "chat.room." + roomID, Data: data, Header: tracing.Headers(ctx)}, jetstream.WithMsgID(roomID+":"+msg.ID))
 	return err
 }

@@ -35,6 +35,7 @@ func (p *publisherStub) PublishMessage(context.Context, string, []byte) error {
 	p.calls++
 	return p.err
 }
+
 func TestWSRoomAuthorization(t *testing.T) {
 	for _, kind := range []string{"join_room", "send_message", "typing"} {
 		for _, tc := range []struct {
@@ -78,6 +79,7 @@ func TestWSRoomAuthorization(t *testing.T) {
 		}
 	}
 }
+
 func TestWSLeaveOnlyUnsubscribes(t *testing.T) {
 	hub := ws.NewHub(zerolog.Nop())
 	conn := ws.NewConnection("c1", "u1", "Alice", "")
@@ -95,6 +97,7 @@ func TestWSLeaveOnlyUnsubscribes(t *testing.T) {
 		t.Fatal("leave must only remove local subscription")
 	}
 }
+
 func TestWSSendDoesNotAckWhenPublisherUnavailable(t *testing.T) {
 	for _, pub := range []MessagePublisher{nil, &publisherStub{err: errors.New("down")}} {
 		conn := ws.NewConnection("c1", "u1", "Alice", "")

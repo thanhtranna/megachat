@@ -98,6 +98,7 @@ func (req DeliverRequest) Validate() error {
 			return errors.New("recipient_ids must not contain empty IDs")
 		}
 	}
+
 	switch req.Priority {
 	case "", "normal", "high", "urgent":
 		return nil

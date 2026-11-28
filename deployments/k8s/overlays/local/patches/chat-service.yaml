@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-service
+  namespace: megachat
+spec:
+  replicas: 1
+  template:
+    spec:
+      affinity: null
+      containers:
+        - name: chat-service
+          imagePullPolicy: IfNotPresent
+          # chat-service runs repository.Migrate() on boot (schema DDL + agreement)
+          # before it starts the HTTP server. On a laptop-sized Scylla that can take
+          # longer than the base liveness budget, and the base has no startupProbe,
+          # so liveness kills it mid-migration. Gate liveness behind a startupProbe.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 40 # ~200s for the cold start before liveness applies
+          env:
+            # dev => JetStream streams created with Replicas=1 (single NATS node).
+            - name: ENVIRONMENT
+              value: dev
+            # Default is 1GiB/stream, which overflows the small local NATS store.
+            - name: NATS_MAX_STREAM_BYTES
+              value: "67108864" # 64 MiB
+            # Single ScyllaDB node (RF=1): quorum of 1 == one node.
+            - name: SCYLLA_CONSISTENCY
+              value: LOCAL_ONE
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi

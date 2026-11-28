@@ -19,6 +19,7 @@ func (r *historyRepo) GetHistory(_ context.Context, _ string, before string, lim
 	r.before = before
 	return r.messages, r.err
 }
+
 func TestHistoryCacheAlwaysUsesAuthoritativeStorage(t *testing.T) {
 	for _, before := range []string{"", "cursor"} {
 		backing := &historyRepo{messages: make([]*Message, 101)}
@@ -30,6 +31,7 @@ func TestHistoryCacheAlwaysUsesAuthoritativeStorage(t *testing.T) {
 		}
 	}
 }
+
 func TestHistoryStorageErrorIsNotHiddenByCache(t *testing.T) {
 	want := errors.New("storage unavailable")
 	backing := &historyRepo{err: want}
@@ -38,6 +40,7 @@ func TestHistoryStorageErrorIsNotHiddenByCache(t *testing.T) {
 		t.Fatalf("error %v", err)
 	}
 }
+
 func TestHistoryFetchLimitAllowsLookahead(t *testing.T) {
 	if got := historyFetchLimit(101); got != 101 {
 		t.Fatalf("maximum page lookahead truncated to %d", got)

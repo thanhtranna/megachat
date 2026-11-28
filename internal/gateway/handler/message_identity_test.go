@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"testing"
+
 	"github.com/megachat/megachat/internal/gateway/ws"
 	"github.com/rs/zerolog"
-	"testing"
 )
 
 type memoryIdentity struct{ entries map[string]MessageIdentity }
@@ -22,6 +23,7 @@ func (m *memoryIdentity) Reserve(_ context.Context, u, r, c string, v MessageIde
 	m.entries[key] = v
 	return v, nil
 }
+
 func (m *memoryIdentity) Accept(_ context.Context, u, r, c string, _ MessageIdentity) error {
 	key := u + ":" + r + ":" + c
 	v := m.entries[key]
@@ -29,6 +31,7 @@ func (m *memoryIdentity) Accept(_ context.Context, u, r, c string, _ MessageIden
 	m.entries[key] = v
 	return nil
 }
+
 func TestMessageRetryIdentity(t *testing.T) {
 	store := &memoryIdentity{entries: map[string]MessageIdentity{}}
 	pub := &publisherStub{err: errors.New("ambiguous publish timeout")}
@@ -42,8 +45,10 @@ func TestMessageRetryIdentity(t *testing.T) {
 		if err := json.Unmarshal(<-conn.Send, &reply); err != nil {
 			t.Fatal(err)
 		}
+
 		return reply
 	}
+
 	if send(payload).Type != "error" {
 		t.Fatal("failed publish was acknowledged")
 	}

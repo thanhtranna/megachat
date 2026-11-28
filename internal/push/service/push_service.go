@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/megachat/megachat/internal/common/tracing"
-	"go.opentelemetry.io/otel/trace"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/megachat/megachat/internal/common/tracing"
+	"go.opentelemetry.io/otel/trace"
 
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/rs/zerolog"
@@ -102,9 +103,11 @@ func NewPushService(workers int, log zerolog.Logger, opts ...Option) *PushServic
 	for _, opt := range opts {
 		opt(ps)
 	}
+
 	for i := range workers {
 		go ps.worker(i)
 	}
+
 	ps.log.Info().Int("workers", workers).Msg("push delivery engine started")
 	return ps
 }
@@ -169,6 +172,7 @@ func (ps *PushService) deliverBatched(envelope *PushEnvelope) error {
 		firstErr error
 		mu       sync.Mutex
 	)
+
 	for i := 0; i < len(ids); i += batchSize {
 		end := min(i+batchSize, len(ids))
 		if err := ps.enqueue(&deliveryTask{envelope: envelope, targetIDs: ids[i:end]}); err != nil {
@@ -179,6 +183,7 @@ func (ps *PushService) deliverBatched(envelope *PushEnvelope) error {
 			mu.Unlock()
 		}
 	}
+
 	return firstErr
 }
 
@@ -232,6 +237,7 @@ func (ps *PushService) processTask(task *deliveryTask) {
 		if err == nil {
 			err = ps.nc.Publish("deliver.room."+task.envelope.RoomID, data)
 		}
+
 		if err != nil {
 			ps.log.Error().Err(err).Str("room_id", task.envelope.RoomID).Msg("gateway delivery failed")
 			ps.failed.Add(n)
@@ -255,18 +261,22 @@ func (ps *PushService) DeliverConfirmedContext(ctx context.Context, envelope *Pu
 	if envelope.RoomID == "" || envelope.MessageID == "" || !json.Valid(envelope.Content) {
 		return fmt.Errorf("invalid push envelope")
 	}
+
 	if len(envelope.RecipientIDs) == 0 {
 		return nil
 	}
+
 	if ps.nc == nil || !ps.nc.IsConnected() {
 		return fmt.Errorf("NATS unavailable")
 	}
+
 	for i := 0; i < len(envelope.RecipientIDs); i += batchSize {
 		end := min(i+batchSize, len(envelope.RecipientIDs))
 		data, err := json.Marshal(gatewayEnvelope{RoomID: envelope.RoomID, RecipientIDs: envelope.RecipientIDs[i:end], Message: envelope.Content})
 		if err != nil {
 			return err
 		}
+
 		if err = ps.nc.PublishMsg(&natsgo.Msg{Subject: "deliver.room." + envelope.RoomID, Data: data, Header: tracing.Headers(ctx)}); err != nil {
 			return err
 		}
@@ -274,6 +284,7 @@ func (ps *PushService) DeliverConfirmedContext(ctx context.Context, envelope *Pu
 	if err := ps.nc.FlushTimeout(3 * time.Second); err != nil {
 		return err
 	}
+
 	ps.delivered.Add(int64(len(envelope.RecipientIDs)))
 	return nil
 }

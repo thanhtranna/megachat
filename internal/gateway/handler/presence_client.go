@@ -52,6 +52,7 @@ func (c *presenceHTTPClient) SetStatus(ctx context.Context, userID, deviceID, st
 	if err != nil {
 		return err
 	}
+
 	req.Header.Set("Content-Type", "application/json")
 	if c.authToken != "" {
 		req.Header.Set(intauth.HeaderName, c.authToken)
@@ -60,9 +61,11 @@ func (c *presenceHTTPClient) SetStatus(ctx context.Context, userID, deviceID, st
 	if err != nil {
 		return err
 	}
+
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("presence-service POST /presence/update: status %d", resp.StatusCode)
 	}
+
 	return nil
 }

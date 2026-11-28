@@ -26,6 +26,7 @@ func (h *AuthHandler) allowAttempt(w http.ResponseWriter, r *http.Request, scope
 	if h.limiter == nil {
 		return true
 	}
+
 	if scope == "ip" {
 		if h.clientIP != nil {
 			value = h.clientIP(r)
