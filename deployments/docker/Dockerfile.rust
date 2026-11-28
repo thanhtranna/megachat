@@ -5,14 +5,14 @@
 ARG SERVICE=presence
 
 # Stage 1: Build with cargo-chef for cached dependencies
-FROM rust:1.77-slim AS planner
+FROM rust:1.100-slim AS planner
 RUN cargo install cargo-chef
 WORKDIR /build
 COPY rust-services/ ./rust-services/
 WORKDIR /build/rust-services/${SERVICE}
 RUN cargo chef prepare --recipe-path recipe.json
 
-FROM rust:1.77-slim AS builder
+FROM rust:1.100-slim AS builder
 ARG SERVICE
 RUN cargo install cargo-chef
 WORKDIR /build/rust-services/${SERVICE}
