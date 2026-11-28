@@ -20,7 +20,7 @@ use tracing::{error, info, warn};
 /// - Small rooms (≤50 members):   Direct — one task per gateway pod
 /// - Large channels (50–10K):     Batched — chunks of 50, parallel dispatch
 /// - Mega channels (>10K):        Tiered — single broadcast to deliver.room.{id},
-///                                every gateway filters to its local connections
+///   every gateway filters to its local connections
 #[derive(Debug, Clone, Copy)]
 enum FanoutStrategy {
     Direct,
